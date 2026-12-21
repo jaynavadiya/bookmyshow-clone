@@ -4,7 +4,7 @@ name: bms
 services:
   postgres:
     image: postgres:17-alpine
-    ports: ["${POSTGRES_PORT:-5432}:5432"]   # override if 5432 is taken on your host
+    ports: ["${POSTGRES_PORT:-15432}:5432"]   # host 15432: native PostgreSQL installs on this Mac already use 5432/5433
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres   # local dev only

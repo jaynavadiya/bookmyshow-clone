@@ -88,5 +88,5 @@ curl localhost:8080/api/catalog/ping              # smoke test through the gatew
 ```
 
 Ports: gateway 8080 (`GATEWAY_PORT` to override; the dev machine often has a node app on 8080),
-catalog 8081, booking 8082, payment 8083, Postgres 5432 (`POSTGRES_PORT`), Redis 6379,
+catalog 8081, booking 8082, payment 8083, Postgres 15432 (`POSTGRES_PORT`; native Postgres on this Mac owns 5432/5433), Redis 6379,
 Kafka 9092 (containers use `kafka:29092`), Kafka UI http://localhost:8090.
