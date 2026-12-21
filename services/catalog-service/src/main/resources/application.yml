@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: catalog-service
+  threads:
+    virtual:
+      enabled: true
+server:
+  port: 8081
+
+logging:
+  structured:
+    format:
+      console: ecs   # Elastic Common Schema JSON on stdout -> Filebeat -> Elasticsearch
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true   # /actuator/health/liveness and /readiness (k8s probes)
