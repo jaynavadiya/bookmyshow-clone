@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: catalog
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/catalog/**
+            - id: booking
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/bookings/**
+server:
+  port: ${GATEWAY_PORT:8080}   # override if 8080 is taken locally
+
+logging:
+  structured:
+    format:
+      console: ecs   # Elastic Common Schema JSON on stdout -> Filebeat -> Elasticsearch
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true   # /actuator/health/liveness and /readiness (k8s probes)

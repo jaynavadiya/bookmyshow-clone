@@ -1,0 +1,13 @@
+[versions]
+spring-boot = "4.2.1"
+spring-cloud = "2026.0.1"
+dependency-management = "1.1.7"
+
+[libraries]
+# Plugin artifacts as libraries so build-logic can put them on its classpath
+spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }
+dependency-management-plugin = { module = "io.spring.gradle:dependency-management-plugin", version.ref = "dependency-management" }
+
+# BOMs (imported by convention plugins)
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
+spring-cloud-bom = { module = "org.springframework.cloud:spring-cloud-dependencies", version.ref = "spring-cloud" }
