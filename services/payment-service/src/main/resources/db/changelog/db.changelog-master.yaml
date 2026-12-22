@@ -1,0 +1,6 @@
+databaseChangeLog:
+  # Shared outbox / processed_event tables from libs/messaging.
+  - include:
+      file: db/changelog/libs/messaging-changelog.sql
+  - include:
+      file: db/changelog/changes/001-payment.sql

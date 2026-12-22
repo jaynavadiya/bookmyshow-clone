@@ -4,6 +4,27 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/bms}
+    username: ${DB_USER:catalog_svc}
+    password: ${DB_PASSWORD:catalog_svc}
+    hikari:
+      maximum-pool-size: 20
+  liquibase:
+    default-schema: catalog   # also holds Liquibase's own bookkeeping tables
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  jpa:
+    open-in-view: false       # no DB connection held while rendering the HTTP response
+    hibernate:
+      ddl-auto: validate      # Liquibase owns the schema; Hibernate only checks entities match it
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all                # wait for all in-sync replicas
+      properties:
+        enable.idempotence: true   # broker de-duplicates producer retries
 server:
   port: 8081
 

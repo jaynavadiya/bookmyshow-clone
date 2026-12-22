@@ -45,12 +45,12 @@ across the gateway, booking, Kafka, and payment.
 
 | Component | Owns | Responsibility | Status |
 |---|---|---|---|
-| api-gateway | nothing | Single entry point, routing, per-user rate limiting (Redis-backed) | 🚧 routing done |
-| catalog-service | `catalog` schema | Events, venues, screens/sections, shows, seat layout. Read-heavy, cached. | 🚧 skeleton |
-| booking-service | `booking` schema | Seat inventory per show, holds with TTL, booking lifecycle, outbox | 🚧 skeleton |
-| payment-service | `payment` schema | Mock payment gateway with configurable latency/failure rate; idempotent on bookingId | 🚧 skeleton |
-| libs/event-contracts | — | Versioned event payloads shared by producers/consumers | 📐 |
-| libs/observability | — | JSON logging + tracing defaults applied to every service | 📐 |
+| api-gateway | nothing | Single entry point, routing, per-user rate limiting on `POST /api/bookings` (Redis token bucket, 429 when exceeded) | ✅ |
+| catalog-service | `catalog` schema | Events, venues, sections, seats, shows, prices; publishes ShowScheduled | ✅ (caching later) |
+| booking-service | `booking` schema | Seat inventory per show, holds with TTL (ADR 0004), idempotent booking API, confirm/cancel, expiry sweeper, Redis seat-map cache (ADR 0006) | ✅ |
+| payment-service | `payment` schema | Mock payment gateway (configurable latency/failure rate), idempotent by bookingId, refunds on BookingCancelled (ADR 0007) | ✅ |
+| libs/event-contracts | — | `EventEnvelope`, topic/event-type constants, versioned payload records | ✅ |
+| libs/messaging | outbox + processed_event tables (in each using service's schema) | Transactional outbox writer + relay, idempotent-consumer helper, Kafka error handler; Spring Boot auto-configuration, ships its own Liquibase changelog | ✅ |
 
 **Why seat *inventory* lives in booking-service, not catalog:** the seat's status
 (AVAILABLE/HELD/BOOKED) is the contended data. Keeping it in the same service and the
@@ -58,7 +58,32 @@ same database transaction as bookings means "hold seat + create booking" is one 
 transaction. Catalog owns the static layout ("row A has seats 1–20"); booking owns
 the per-show live state.
 
-## 4. Core flow: booking a seat
+## 4. Show scheduling: how inventory gets created ✅
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor A as Admin
+    participant C as catalog-service
+    participant CDB as Postgres (catalog)
+    participant K as Kafka
+    participant B as booking-service
+    participant BDB as Postgres (booking)
+
+    A->>C: POST /api/catalog/shows
+    C->>CDB: TX: insert show + prices + outbox_event(ShowScheduled)
+    C-->>A: 201 Created
+    loop every 200 ms
+        C->>CDB: SELECT unpublished outbox rows FOR UPDATE SKIP LOCKED
+        C->>K: publish to catalog.show-events (key = showId), wait for ack
+        C->>CDB: mark published
+    end
+    K->>B: ShowScheduled
+    B->>C: GET /api/catalog/shows/{id}/seats (outside any DB transaction)
+    B->>BDB: TX: insert processed_event (skip if duplicate) + 5,000 show_seat rows
+```
+
+## 5. Core flow: booking a seat
 
 ```mermaid
 sequenceDiagram
@@ -70,7 +95,7 @@ sequenceDiagram
     participant K as Kafka
     participant P as payment-service
 
-    U->>G: POST /bookings {showId, seatIds} + Idempotency-Key
+    U->>G: POST /api/bookings {showId, seatIds}<br/>headers: X-User-Id, Idempotency-Key
     G->>B: forward (rate-limited)
     B->>DB: TX: conditionally mark seats HELD (only if AVAILABLE)<br/>+ insert booking PENDING + insert outbox row
     alt any seat not available
@@ -87,10 +112,10 @@ sequenceDiagram
     Note over B,DB: Scheduled sweeper releases holds past holdExpiresAt
 ```
 
-This is a **saga** (choreographed): no distributed transaction; each step is a local
+Refunds and every edge case (expiry, seats lost) are in ADR 0007. This is a **saga** (choreographed): no distributed transaction; each step is a local
 transaction plus an event, and failure triggers a compensating step (release seats).
 
-## 5. Seat state machine (per show)
+## 6. Seat state machine (per show)
 
 ```mermaid
 stateDiagram-v2
@@ -104,14 +129,14 @@ stateDiagram-v2
 The concurrency strategy for `AVAILABLE → HELD` (DB conditional update vs. row lock vs.
 Redis lock) gets its own ADR in Phase 1, and the load test will compare them.
 
-## 6. Data ownership
+## 7. Data ownership
 
 One Postgres instance, **one schema and one DB user per service** (see ADR 0002). A
 service may only connect with its own credentials. This keeps the "database per service"
 boundary real while fitting in 8 GB of RAM, and lets us split into separate instances later
 by changing only connection config.
 
-## 7. Deployment views
+## 8. Deployment views
 
 - **Local dev (Phase 0–3):** Docker Compose runs Postgres, Redis, Kafka, ELK; services run
   from the IDE or as containers.

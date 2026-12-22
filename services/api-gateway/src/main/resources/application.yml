@@ -6,16 +6,52 @@ spring:
       server:
         webflux:
           routes:
-            - id: catalog
-              uri: ${CATALOG_SERVICE_URL:http://localhost:8081}
+            # Creating a booking is the hot, abusive-prone call: rate limited per user. Must be ordered
+            # before the generic bookings route (first match wins), hence the explicit order values.
+            - id: booking-create
+              order: 0
+              uri: ${BOOKING_SERVICE_URL:http://localhost:8082}
               predicates:
-                - Path=/api/catalog/**
+                - Path=/api/bookings
+                - Method=POST
+              filters:
+                - name: RequestRateLimiter
+                  args:
+                    key-resolver: "#{@userKeyResolver}"
+                    redis-rate-limiter.replenishRate: ${bms.gateway.booking-rate-limit.replenish-rate}
+                    redis-rate-limiter.burstCapacity: ${bms.gateway.booking-rate-limit.burst-capacity}
+                    redis-rate-limiter.requestedTokens: ${bms.gateway.booking-rate-limit.requested-tokens}
             - id: booking
+              order: 1
               uri: ${BOOKING_SERVICE_URL:http://localhost:8082}
               predicates:
                 - Path=/api/bookings/**
+            - id: catalog
+              order: 1
+              uri: ${CATALOG_SERVICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/catalog/**
+            - id: payment
+              order: 1
+              uri: ${PAYMENT_SERVICE_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/payments/**
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      timeout: 200ms
+
 server:
   port: ${GATEWAY_PORT:8080}   # override if 8080 is taken locally
+
+bms:
+  gateway:
+    # Token bucket per user: refills replenish-rate tokens/second up to burst-capacity; each POST costs
+    # requested-tokens. Excess requests get 429 without ever reaching booking-service.
+    booking-rate-limit:
+      replenish-rate: 5
+      burst-capacity: 10
+      requested-tokens: 1
 
 logging:
   structured:

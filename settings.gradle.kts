@@ -5,6 +5,8 @@ pluginManagement {
 }
 
 include(
+    ":libs:event-contracts",
+    ":libs:messaging",
     ":services:api-gateway",
     ":services:catalog-service",
     ":services:booking-service",
