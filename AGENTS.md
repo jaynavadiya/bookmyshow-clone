@@ -40,7 +40,9 @@ Manifests are written to also run unchanged on OpenShift.
    - Events are versioned (`BookingConfirmed.v1`); add fields, don't change meaning.
 2. **Every change keeps docs current**: update `docs/roadmap.md` status; update
    `docs/architecture.md` when components/flows change; add an ADR for decisions.
-   New jargon goes into `docs/glossary.md`.
+   New jargon goes into `docs/glossary.md`. When code introduces a Java/Spring/infra concept the
+   developer may not know, add or extend a study note in `docs/learning/` (concept from first
+   principles, tied to the repo's code, plus likely interview questions) and index it in its README.
 3. **Database changes only via Liquibase** changelogs. Never edit an applied changeset.
 4. **Correctness over speed** in booking: no double-selling is a tested invariant
    (integration tests + k6 post-run verification).
@@ -70,7 +72,7 @@ deploy/
   compose/              docker-compose for local infra + services
   k8s/                  Kubernetes manifests (kind; OpenShift-compatible)
 load-tests/             k6 scripts
-docs/                   architecture, roadmap, glossary, decisions (ADRs)
+docs/                   architecture, roadmap, glossary, decisions (ADRs), learning (study notes)
 ```
 
 ## Common commands

@@ -15,6 +15,12 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Quorum:** in some distributed databases (Cassandra, etcd, ZooKeeper), a write is accepted only when a majority of nodes confirm it, so any majority you later read from includes at least one node with the latest value.
 - **Single point of failure (SPOF):** a component whose failure takes the whole system down.
 
+## Java / Spring
+- **Functional interface:** an interface with exactly one abstract method (e.g. `KeyResolver`, `Function`, `Runnable`). See `learning/02`.
+- **Lambda:** a short way to implement a functional interface inline: `x -> x * 2`.
+- **Reactive (WebFlux):** non-blocking web stack on a few event-loop threads; results are `Mono` (0..1) or `Flux` (0..N). See `learning/01`.
+- **Auto-configuration:** Spring Boot creating beans based on what's on the classpath and what you haven't defined yourself.
+
 ## Kafka
 - **Topic:** a named stream of events (e.g. `booking.events`). Like a Solace topic, but stored durably as a log.
 - **Partition:** a topic is split into partitions for parallelism; order is guaranteed only *within* a partition. Events with the same key (e.g. bookingId) go to the same partition.
