@@ -1,7 +1,10 @@
 package com.joyn.bms.messaging;
 
 import com.joyn.bms.contracts.Topics;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import org.apache.kafka.common.TopicPartition;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -27,8 +30,14 @@ import tools.jackson.databind.json.JsonMapper;
 public class MessagingAutoConfiguration {
 
     @Bean
-    OutboxWriter outboxWriter(JdbcTemplate jdbc, JsonMapper mapper) {
-        return new OutboxWriter(jdbc, mapper);
+    TraceContexts traceContexts(ObjectProvider<Tracer> tracer, ObjectProvider<Propagator> propagator) {
+        // Tracing is optional: without it events simply carry no trace.
+        return new TraceContexts(tracer.getIfAvailable(() -> Tracer.NOOP), propagator.getIfAvailable(() -> Propagator.NOOP));
+    }
+
+    @Bean
+    OutboxWriter outboxWriter(JdbcTemplate jdbc, JsonMapper mapper, TraceContexts traces) {
+        return new OutboxWriter(jdbc, mapper, traces);
     }
 
     @Bean

@@ -54,7 +54,8 @@ class PaymentEventsListener {
                     var outcome = lifecycle.confirm(event.bookingId());
                     // CANCELLED_SEATS_LOST / ALREADY_FINAL(cancelled): BookingCancelled is already
                     // emitted, and payment-service refunds when it sees it. Nothing more to do here.
-                    log.info("Payment succeeded for booking {}: {}", event.bookingId(), outcome);
+                    log.atInfo().addKeyValue("bookingId", event.bookingId()).addKeyValue("paymentId", event.paymentId())
+                            .log("Payment success received: {}", outcome);
                 });
             }
             case EventTypes.PAYMENT_FAILED -> {
@@ -64,13 +65,15 @@ class PaymentEventsListener {
                         return;
                     }
                     var outcome = lifecycle.cancel(event.bookingId(), PAYMENT_FAILED_REASON);
-                    log.info("Payment failed for booking {} ({}): {}", event.bookingId(), event.reason(), outcome);
+                    log.atInfo().addKeyValue("bookingId", event.bookingId()).addKeyValue("reason", event.reason())
+                            .log("Payment failure received: {}", outcome);
                 });
             }
             case EventTypes.PAYMENT_REFUNDED -> {
                 // Informational: the booking is already CANCELLED.
                 var event = envelopes.payloadAs(envelope, PaymentRefundedV1.class);
-                log.info("Payment {} refunded for booking {}", event.paymentId(), event.bookingId());
+                log.atInfo().addKeyValue("bookingId", event.bookingId()).addKeyValue("paymentId", event.paymentId())
+                        .log("Payment refund received");
             }
             default -> log.debug("Ignoring {} v1", envelope.eventType());
         }

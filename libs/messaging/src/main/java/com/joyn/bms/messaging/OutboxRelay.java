@@ -1,5 +1,6 @@
 package com.joyn.bms.messaging;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -7,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -21,7 +23,7 @@ public class OutboxRelay {
     private static final int BATCH_SIZE = 100;
     private static final long ACK_TIMEOUT_SECONDS = 10;
 
-    private record Row(UUID id, String topic, String aggregateId, String json) {}
+    private record Row(UUID id, String topic, String aggregateId, String json, String traceparent) {}
 
     private final JdbcTemplate jdbc;
     private final KafkaTemplate<String, String> kafka;
@@ -49,9 +51,10 @@ public class OutboxRelay {
     @Transactional
     public void publishPending() {
         List<Row> rows = jdbc.query(
-                "SELECT id, topic, aggregate_id, payload::text FROM outbox_event "
+                "SELECT id, topic, aggregate_id, payload::text, traceparent FROM outbox_event "
                         + "WHERE published_at IS NULL ORDER BY created_at LIMIT ? FOR UPDATE SKIP LOCKED",
-                (rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4)),
+                (rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5)),
                 BATCH_SIZE);
         if (rows.isEmpty()) {
             return;
@@ -59,7 +62,7 @@ public class OutboxRelay {
 
         // Key = aggregate id keeps one aggregate's events on one partition, in order.
         List<CompletableFuture<?>> acks = rows.stream()
-                .<CompletableFuture<?>>map(r -> kafka.send(r.topic(), r.aggregateId(), r.json()))
+                .<CompletableFuture<?>>map(r -> kafka.send(toRecord(r)))
                 .toList();
         try {
             CompletableFuture.allOf(acks.toArray(CompletableFuture[]::new)).get(ACK_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -86,5 +89,18 @@ public class OutboxRelay {
         if (!sent.isEmpty()) {
             jdbc.batchUpdate("UPDATE outbox_event SET published_at = now() WHERE id = ?", sent);
         }
+    }
+
+    /**
+     * The relay runs on its own thread, long after the request that wrote the row has finished, so
+     * tracing cannot follow it here by itself. The row carries the request's trace context instead,
+     * and we send it on as the standard header that every consumer's tracing already understands.
+     */
+    private static ProducerRecord<String, String> toRecord(Row row) {
+        var record = new ProducerRecord<>(row.topic(), row.aggregateId(), row.json());
+        if (row.traceparent() != null) {
+            record.headers().add(TraceContexts.TRACEPARENT, row.traceparent().getBytes(StandardCharsets.UTF_8));
+        }
+        return record;
     }
 }

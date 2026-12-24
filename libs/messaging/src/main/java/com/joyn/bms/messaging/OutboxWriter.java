@@ -13,10 +13,12 @@ public class OutboxWriter {
 
     private final JdbcTemplate jdbc;
     private final JsonMapper mapper;
+    private final TraceContexts traces;
 
-    public OutboxWriter(JdbcTemplate jdbc, JsonMapper mapper) {
+    public OutboxWriter(JdbcTemplate jdbc, JsonMapper mapper, TraceContexts traces) {
         this.jdbc = jdbc;
         this.mapper = mapper;
+        this.traces = traces;
     }
 
     /**
@@ -29,8 +31,9 @@ public class OutboxWriter {
         var envelope = new EventEnvelope(
                 UUID.randomUUID(), eventType, version, Instant.now(), aggregateId, mapper.valueToTree(payload));
         jdbc.update(
-                "INSERT INTO outbox_event (id, topic, aggregate_id, event_type, version, payload) "
-                        + "VALUES (?, ?, ?, ?, ?, ?::jsonb)",
-                envelope.eventId(), topic, aggregateId, eventType, version, mapper.writeValueAsString(envelope));
+                "INSERT INTO outbox_event (id, topic, aggregate_id, event_type, version, payload, traceparent) "
+                        + "VALUES (?, ?, ?, ?, ?, ?::jsonb, ?)",
+                envelope.eventId(), topic, aggregateId, eventType, version, mapper.writeValueAsString(envelope),
+                traces.currentTraceparent());
     }
 }

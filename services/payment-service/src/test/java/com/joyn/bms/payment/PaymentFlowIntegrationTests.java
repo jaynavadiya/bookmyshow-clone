@@ -15,10 +15,12 @@ import com.joyn.bms.contracts.booking.BookingRequestedV1;
 import com.joyn.bms.messaging.EventEnvelopes;
 import com.joyn.bms.payment.gateway.MockPaymentGateway;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -109,6 +111,21 @@ class PaymentFlowIntegrationTests {
 
         assertThat(paymentStatus(bookingId)).isEqualTo("FAILED");
         assertThat(outboxCount(bookingId, "PaymentRefunded")).isZero();
+    }
+
+    @Test
+    void paymentResultContinuesTheTraceOfTheBookingEvent() throws Exception {
+        UUID bookingId = UUID.randomUUID();
+        String traceId = UUID.randomUUID().toString().replace("-", "");
+        var envelope = new EventEnvelope(UUID.randomUUID(), EventTypes.BOOKING_REQUESTED, 1, Instant.now(),
+                bookingId.toString(), mapper.valueToTree(requested(bookingId)));
+        var record = new ProducerRecord<>(Topics.BOOKING_BOOKING_EVENTS, bookingId.toString(), envelopes.toJson(envelope));
+        record.headers().add("traceparent", ("00-" + traceId + "-b7ad6b7169203331-01").getBytes(StandardCharsets.UTF_8));
+        kafka.send(record).get();
+
+        awaitPayment(bookingId, "SUCCEEDED");
+        assertThat(jdbc.queryForObject("SELECT traceparent FROM outbox_event WHERE aggregate_id = ?",
+                String.class, bookingId.toString())).startsWith("00-" + traceId + "-");
     }
 
     @Test

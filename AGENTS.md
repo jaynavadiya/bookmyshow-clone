@@ -89,11 +89,12 @@ docker exec bms-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localh
 curl localhost:8080/api/catalog/ping              # smoke test through the gateway
 ./scripts/demo-flow.sh                            # end-to-end: show → hold → payment → confirmed (needs all 4 services)
 load-tests/stack.sh start && RATE=300 load-tests/run.sh flash-sale   # load test + invariant check (load-tests/README.md)
+docker compose -f deploy/compose/docker-compose.yml --profile observability up -d --wait postgres redis kafka filebeat   # + Elasticsearch, Kibana (~1.9 GB; stop for tests)
 BMS_PAYMENT_FAILURE_RATE=1.0 ./gradlew :services:payment-service:bootRun   # force payment failures
 ```
 
 Ports: gateway 8080 (`GATEWAY_PORT` to override; the dev machine often has a node app on 8080),
 catalog 8081, booking 8082, payment 8083, Postgres 15432 (`POSTGRES_PORT`; native Postgres on this Mac owns 5432/5433), Redis 6379,
-Kafka 9092 (containers use `kafka:29092`), Kafka UI http://localhost:8090.
+Kafka 9092 (containers use `kafka:29092`), Kafka UI http://localhost:8090, Kibana http://localhost:5601, Elasticsearch 9200.
 The shell's default `java` (JAVA_HOME) is 21: `bootRun` is fine (Gradle toolchain picks JDK 25), but
 for `java -jar` use `/opt/homebrew/opt/openjdk@25/bin/java`.

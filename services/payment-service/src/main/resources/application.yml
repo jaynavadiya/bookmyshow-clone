@@ -1,4 +1,6 @@
 spring:
+  main:
+    banner-mode: "off"   # stdout is JSON logs only
   application:
     name: payment-service
   threads:
@@ -27,6 +29,8 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
       enable-auto-commit: false
+    listener:
+      observation-enabled: true    # continue the trace found in each record's headers
 server:
   port: 8083
 
@@ -44,6 +48,11 @@ logging:
       console: ecs   # Elastic Common Schema JSON on stdout -> Filebeat -> Elasticsearch
 
 management:
+  tracing:                  # only what we use, to keep tracing cheap (ADR 0010)
+    baggage:
+      enabled: false        # no extra values travel with the trace
+    propagation:
+      type: w3c             # the traceparent header; skip looking for the older B3 formats
   endpoints:
     web:
       exposure:

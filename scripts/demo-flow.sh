@@ -53,8 +53,9 @@ done
 [ -n "$SEATS" ] || { echo "inventory never appeared" >&2; exit 1; }
 echo "will book seats: $SEATS"
 
-hold() { # $1 = user; prints "<http status> <body>"
-  curl -sS -w ' %{http_code}' -X POST "$GATEWAY_URL/api/bookings" -H 'Content-Type: application/json' \
+HEADERS=$(mktemp); trap 'rm -f "$HEADERS"' EXIT
+hold() { # $1 = user; prints "<body> <http status>", response headers go to $HEADERS
+  curl -sS -D "$HEADERS" -w ' %{http_code}' -X POST "$GATEWAY_URL/api/bookings" -H 'Content-Type: application/json' \
     -H "X-User-Id: $1" -H "Idempotency-Key: demo-$1-$SHOW_ID-$RANDOM" \
     -d "{\"showId\":$SHOW_ID,\"seatIds\":[$SEATS]}"
 }
@@ -64,6 +65,8 @@ OUT=$(hold alice); CODE=${OUT##* }; BODY=${OUT% *}
 echo "HTTP $CODE  $BODY"
 [ "$CODE" = 201 ] || { echo "expected 201" >&2; exit 1; }
 BOOKING_ID=$(printf '%s' "$BODY" | json_field bookingId)
+TRACE_ID=$(tr -d '\r' < "$HEADERS" | awk 'tolower($1)=="x-trace-id:"{print $2}')
+echo "trace id $TRACE_ID"
 
 step "Polling booking $BOOKING_ID until payment decides"
 STATUS=PENDING
@@ -83,3 +86,6 @@ case "$STATUS" in
   CONFIRMED) echo "(expected 409: the seats are BOOKED)" ;;
   CANCELLED) echo "(expected 201: payment failed, so the seats were released and bob got them)" ;;
 esac
+
+step "Follow this booking in Kibana (if the observability profile is running)"
+echo "http://localhost:5601 > Discover > open \"Booking journey\" > search:  traceId : \"$TRACE_ID\" or bookingId : \"$BOOKING_ID\""

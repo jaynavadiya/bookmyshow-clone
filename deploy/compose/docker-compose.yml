@@ -74,7 +74,85 @@ services:
         condition: service_healthy
     mem_limit: 384m
 
+  # --- Log stack, opt-in: `--profile observability`. Elasticsearch <- Filebeat, Kibana on top. ---
+  # Security is off, so ports are bound to loopback only.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9
+    profiles: [observability]
+    ports: ["127.0.0.1:9200:9200"]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"                      # ML runs native processes outside the heap
+      xpack.watcher.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"       # no IPs to look up
+      ES_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+    mem_limit: 1g                                    # heap + off-heap + page cache
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s' > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 20s
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.5.9
+    profiles: [observability]
+    ports: ["127.0.0.1:5601:5601"]
+    environment:
+      # Explicit V8 heap cap. 512 and 640 both ran out of heap during startup on 9.5.9; do not lower.
+      NODE_OPTIONS: --max-old-space-size=768
+    volumes:
+      - ./observability/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    mem_limit: 1g
+    healthcheck:
+      # 200 only once overall status is "available"; before that the APIs answer 503.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5601/api/status | grep -q '\"level\":\"available\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  # One-shot; reuses the Elasticsearch image because it has bash and curl.
+  observability-setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.9
+    profiles: [observability]
+    entrypoint: ["/bin/bash", "/setup/setup.sh"]
+    volumes:
+      - ./observability:/setup:ro
+    depends_on:
+      kibana:
+        condition: service_healthy
+    mem_limit: 128m
+    restart: "no"
+
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:9.5.9
+    profiles: [observability]
+    # strict.perms: the bind-mounted config is owned by the Mac user, not the container user.
+    command: ["filebeat", "-e", "--strict.perms=false"]
+    volumes:
+      - ./observability/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - ../../build/load-tests:/logs:ro               # services run on the host and log here
+      - filebeatdata:/usr/share/filebeat/data         # read offsets; avoids re-shipping on recreate
+    depends_on:
+      observability-setup:
+        condition: service_completed_successfully    # template must exist before the first document
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:5066/ > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
 volumes:
   pgdata:
   redisdata:
   kafkadata:
+  esdata:
+  filebeatdata:

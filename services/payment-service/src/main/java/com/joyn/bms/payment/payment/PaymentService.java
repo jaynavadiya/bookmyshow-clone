@@ -10,6 +10,7 @@ import com.joyn.bms.contracts.payment.PaymentSucceededV1;
 import com.joyn.bms.messaging.OutboxWriter;
 import com.joyn.bms.messaging.ProcessedEvents;
 import com.joyn.bms.payment.gateway.MockPaymentGateway;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -56,7 +57,7 @@ public class PaymentService {
             // the UNIQUE(booking_id) makes this insert a no-op, so a redelivery can never charge twice,
             // and then no second result event is emitted either.
             if (!payments.insertIfAbsent(paymentId, booking.bookingId(), booking.amount(), outcome, result.declineReason())) {
-                log.info("Booking {} already has a payment, ignoring", booking.bookingId());
+                log.atInfo().addKeyValue("bookingId", booking.bookingId()).log("Booking already has a payment, ignoring");
                 return;
             }
             String key = booking.bookingId().toString();
@@ -67,7 +68,8 @@ public class PaymentService {
                 outbox.write(Topics.PAYMENT_PAYMENT_EVENTS, EventTypes.PAYMENT_FAILED, 1, key,
                         new PaymentFailedV1(booking.bookingId(), result.declineReason()));
             }
-            log.info("Booking {} payment {}", booking.bookingId(), outcome);
+            log.atInfo().addKeyValue("bookingId", booking.bookingId()).addKeyValue("paymentId", paymentId)
+                    .addKeyValue("reason", result.declineReason()).log("Payment {}", outcome.name().toLowerCase(Locale.ROOT));
         });
     }
 
@@ -85,7 +87,7 @@ public class PaymentService {
             refunded.ifPresent(p -> {
                 outbox.write(Topics.PAYMENT_PAYMENT_EVENTS, EventTypes.PAYMENT_REFUNDED, 1,
                         p.bookingId().toString(), new PaymentRefundedV1(p.bookingId(), p.id(), p.amount()));
-                log.info("Refunded payment {} for cancelled booking {}", p.id(), p.bookingId());
+                log.atInfo().addKeyValue("bookingId", p.bookingId()).addKeyValue("paymentId", p.id()).log("Payment refunded");
             });
         });
     }

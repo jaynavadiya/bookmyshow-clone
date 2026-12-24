@@ -71,3 +71,16 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Claim gate:** our optional Redis check that rejects a request before Postgres if a seat is already claimed.
 - **Fail open:** when a protective component breaks, let requests through instead of blocking them.
 - **Carrier thread / pinning:** virtual threads run on a few real "carrier" threads; a pinned one cannot give its carrier back while it waits.
+
+## Added in Phase 3
+- **Observability:** being able to tell from the outside (logs, traces, metrics) what a system is doing and why.
+- **Trace / span:** a trace is one request's whole journey; a span is one step of it.
+- **`traceparent`:** the standard (W3C) header carrying the trace id and parent span id to the next service.
+- **Context propagation:** handing the trace over when work moves to another thread or service.
+- **MDC:** a per-thread map whose entries the logger adds to every line, e.g. `traceId`.
+- **Structured logging:** writing log lines as JSON fields instead of plain sentences, so they can be queried.
+- **ECS (Elastic Common Schema):** agreed names for log fields, e.g. `service.name`, `log.level`.
+- **Filebeat:** follows log files and ships new lines to Elasticsearch.
+- **Inverted index:** a list of documents per value, which lets Elasticsearch search without scanning everything.
+- **`text` vs `keyword`:** Elasticsearch field types: split into words for searching, or kept whole for exact match and grouping.
+- **Data view (Kibana):** tells Kibana which indices to search, and which field is the time.

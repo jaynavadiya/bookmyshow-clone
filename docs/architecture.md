@@ -38,19 +38,24 @@ flowchart LR
 ```
 
 All services write JSON logs to stdout with `traceId`/`spanId`; Filebeat ships them to
-Elasticsearch; Kibana is where we search them. A single `traceId` follows one booking
-across the gateway, booking, Kafka, and payment.
+Elasticsearch; Kibana is where we search them (ADR 0010). One `traceId` follows a booking across the
+gateway, booking, Kafka and payment, and the client gets it back as `X-Trace-Id`. The log stack is optional:
+no service depends on it.
+
+The trace crosses the outbox because `outbox_event.traceparent` stores the request's trace context and the
+relay sends it as the Kafka record's `traceparent` header. A hold that expires is cancelled by the sweeper in a
+separate trace; `bookingId` finds both.
 
 ## 3. Components
 
 | Component | Owns | Responsibility | Status |
 |---|---|---|---|
-| api-gateway | nothing | Single entry point, routing, per-user rate limiting on `POST /api/bookings` (Redis token bucket, 429 when exceeded) | ✅ |
+| api-gateway | nothing | Single entry point, routing, per-user rate limiting on `POST /api/bookings` (Redis token bucket, 429 when exceeded), one log line per request, `X-Trace-Id` response header | ✅ |
 | catalog-service | `catalog` schema | Events, venues, sections, seats, shows, prices; publishes ShowScheduled | ✅ (caching later) |
 | booking-service | `booking` schema | Seat inventory per show, holds with TTL (ADR 0004), idempotent booking API, confirm/cancel, expiry sweeper, two-level seat-map cache: in-memory then Redis (ADR 0006, 0009), optional Redis-Lua claim gate (ADR 0008) | ✅ |
 | payment-service | `payment` schema | Mock payment gateway (configurable latency/failure rate), idempotent by bookingId, refunds on BookingCancelled (ADR 0007) | ✅ |
 | libs/event-contracts | — | `EventEnvelope`, topic/event-type constants, versioned payload records | ✅ |
-| libs/messaging | outbox + processed_event tables (in each using service's schema) | Transactional outbox writer + relay, idempotent-consumer helper, Kafka error handler; Spring Boot auto-configuration, ships its own Liquibase changelog | ✅ |
+| libs/messaging | outbox + processed_event tables (in each using service's schema) | Transactional outbox writer + relay (carries the trace context), idempotent-consumer helper, Kafka error handler; Spring Boot auto-configuration, ships its own Liquibase changelog | ✅ |
 
 **Why seat *inventory* lives in booking-service, not catalog:** the seat's status
 (AVAILABLE/HELD/BOOKED) is the contended data. Keeping it in the same service and the

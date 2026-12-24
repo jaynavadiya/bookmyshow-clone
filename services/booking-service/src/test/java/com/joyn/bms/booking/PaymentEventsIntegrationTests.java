@@ -1,6 +1,7 @@
 package com.joyn.bms.booking;
 
 import static com.joyn.bms.booking.BookingTestSupport.holdBody;
+import static com.joyn.bms.booking.BookingTestSupport.holdRequest;
 import static com.joyn.bms.booking.BookingTestSupport.seedShow;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -14,15 +15,20 @@ import com.joyn.bms.contracts.payment.PaymentFailedV1;
 import com.joyn.bms.contracts.payment.PaymentSucceededV1;
 import com.joyn.bms.messaging.EventEnvelopes;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Predicate;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,17 +105,54 @@ class PaymentEventsIntegrationTests {
         String garbage = "{this is not json " + UUID.randomUUID();
         kafka.send(Topics.PAYMENT_PAYMENT_EVENTS, UUID.randomUUID().toString(), garbage);
 
+        assertThat(awaitRecord(Topics.deadLetterOf(Topics.PAYMENT_PAYMENT_EVENTS), r -> garbage.equals(r.value()))).isNotNull();
+    }
+
+    @Test
+    void oneTraceIdFollowsABookingFromTheRequestThroughKafkaToConfirmation() throws Exception {
+        long showId = seedShow(jdbc, 10);
+        String traceId = UUID.randomUUID().toString().replace("-", "");
+        String body = mvc.perform(holdRequest("alice", UUID.randomUUID().toString(), holdBody(showId, 1))
+                        .header("traceparent", "00-" + traceId + "-b7ad6b7169203331-01"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID bookingId = bookingId(body);
+
+        // Published by the outbox relay's own thread, yet still part of the request's trace.
+        var published = awaitRecord(Topics.BOOKING_BOOKING_EVENTS, r -> bookingId.toString().equals(r.key()));
+        byte[] traceparent = published.headers().lastHeader("traceparent").value();
+        assertThat(new String(traceparent, StandardCharsets.UTF_8)).startsWith("00-" + traceId + "-");
+
+        // payment-service answers within the same trace (PaymentFlowIntegrationTests covers its half).
+        var envelope = new EventEnvelope(UUID.randomUUID(), EventTypes.PAYMENT_SUCCEEDED, 1, Instant.now(), bookingId.toString(),
+                mapper.valueToTree(new PaymentSucceededV1(bookingId, UUID.randomUUID(), new BigDecimal("100.00"))));
+        var answer = new ProducerRecord<>(Topics.PAYMENT_PAYMENT_EVENTS, bookingId.toString(), envelopes.toJson(envelope));
+        answer.headers().add("traceparent", traceparent);
+        kafka.send(answer).get();
+
+        awaitBookingStatus(bookingId, "CONFIRMED");
+        assertThat(jdbc.queryForObject(
+                "SELECT traceparent FROM outbox_event WHERE aggregate_id = ? AND event_type = 'BookingConfirmed'",
+                String.class, bookingId.toString())).startsWith("00-" + traceId + "-");
+    }
+
+    /** Reads the topic from the start until a record matches. */
+    private ConsumerRecord<String, String> awaitRecord(String topic, Predicate<ConsumerRecord<String, String>> wanted) {
         // The Testcontainers broker address comes from the connection details, so take it from the live producer.
         Map<String, Object> props = new HashMap<>(kafkaProperties.buildConsumerProperties());
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG,
                 kafka.getProducerFactory().getConfigurationProperties().get(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG));
-        props.put(ConsumerConfig.GROUP_ID_CONFIG, "dlt-test-" + UUID.randomUUID());
+        props.put(ConsumerConfig.GROUP_ID_CONFIG, "test-" + UUID.randomUUID());
         props.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
         try (var consumer = new KafkaConsumer<>(props, new StringDeserializer(), new StringDeserializer())) {
-            consumer.subscribe(List.of(Topics.deadLetterOf(Topics.PAYMENT_PAYMENT_EVENTS)));
-            await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
-                    assertThat(consumer.poll(Duration.ofMillis(500)).records(Topics.deadLetterOf(Topics.PAYMENT_PAYMENT_EVENTS)))
-                            .anyMatch(r -> garbage.equals(r.value())));
+            consumer.subscribe(List.of(topic));
+            return await().atMost(Duration.ofSeconds(20)).until(() -> {
+                for (var record : consumer.poll(Duration.ofMillis(500)).records(topic)) {
+                    if (wanted.test(record)) {
+                        return record;
+                    }
+                }
+                return null;
+            }, Objects::nonNull);
         }
     }
 
@@ -118,7 +161,11 @@ class PaymentEventsIntegrationTests {
                         .header("Idempotency-Key", UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON).content(holdBody(showId, seatIds)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return UUID.fromString(body.replaceAll(".*\"bookingId\":\"([^\"]+)\".*", "$1"));
+        return bookingId(body);
+    }
+
+    private static UUID bookingId(String responseBody) {
+        return UUID.fromString(responseBody.replaceAll(".*\"bookingId\":\"([^\"]+)\".*", "$1"));
     }
 
     private void sendPayment(String type, UUID eventId, UUID bookingId, Object payload) throws Exception {

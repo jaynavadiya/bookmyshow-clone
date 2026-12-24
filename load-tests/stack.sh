@@ -35,6 +35,8 @@ launch() { # service port heap args...
   "$JAVA" -Djarmode=tools -jar "$jar" extract --destination "$RUN_DIR/app/$svc" >/dev/null
   jar=$(ls "$RUN_DIR/app/$svc"/*.jar)
   if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null; then echo "port $port is already in use" >&2; exit 1; fi
+  # A new file, not a truncated one, so Filebeat cannot mistake it for the previous run's.
+  rm -f "$RUN_DIR/$svc.log"
   "$JAVA" -Dbms.loadtest -Xmx"$heap" -jar "$jar" --server.port="$port" "$@" >"$RUN_DIR/$svc.log" 2>&1 &
   echo $! >"$RUN_DIR/$svc.pid"
 }
@@ -47,6 +49,17 @@ wait_ready() { # service port
   echo "$1 did not become ready, see $RUN_DIR/$1.log" >&2; exit 1
 }
 
+# Docker Desktop does not tell a container that a Mac file has grown while a process keeps it open, so
+# Filebeat would see new lines only after the services stop. Touching the files refreshes its view.
+# Ends by itself when the gateway stops.
+keep_logs_visible() {
+  local pid; pid=$(cat "$RUN_DIR/api-gateway.pid")
+  while kill -0 "$pid" 2>/dev/null; do
+    touch -c "$RUN_DIR"/api-gateway.log "$RUN_DIR"/*-service.log
+    sleep 2
+  done
+}
+
 case "${1:-}" in
   start)
     stop
@@ -56,6 +69,7 @@ case "${1:-}" in
     launch api-gateway "$GATEWAY_PORT" 256m
     wait_ready catalog-service 8081; wait_ready booking-service 8082
     wait_ready payment-service 8083; wait_ready api-gateway "$GATEWAY_PORT"
+    keep_logs_visible </dev/null >/dev/null 2>&1 &
     echo "stack ready (gateway :$GATEWAY_PORT, hold strategy ${HOLD_STRATEGY:-postgres})" ;;
   stop) stop ;;
   *) echo "usage: $0 start|stop" >&2; exit 2 ;;

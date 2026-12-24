@@ -1,0 +1,8 @@
+# Mounted over the image default. Local only: Elasticsearch runs without security.
+server.host: 0.0.0.0          # inside the container; compose publishes it on loopback only
+elasticsearch.hosts: ["http://elasticsearch:9200"]
+# Turn off things we do not use, to save memory and outbound calls.
+telemetry.optIn: false
+xpack.fleet.agents.enabled: false
+xpack.reporting.enabled: false
+xpack.apm.telemetryCollectionEnabled: false
