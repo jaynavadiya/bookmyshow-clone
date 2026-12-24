@@ -147,6 +147,9 @@ by changing only connection config.
 
 - **Local dev (Phase 0–3):** Docker Compose runs Postgres, Redis, Kafka, ELK; services run
   from the IDE or as containers.
-- **Kubernetes (Phase 4):** `kind` cluster. Each service = Deployment + Service +
-  ConfigMap/Secret + probes + resource limits. Infra stays single-replica locally.
-  Manifests follow OpenShift rules (non-root, arbitrary UID) so they port to OpenShift.
+- **Kubernetes (Phase 4) ✅:** `deploy/k8s/`, one `kind` node (ADR 0011). Each service = Deployment + Service + probes + requests/limits, with
+  a shared ConfigMap and one Secret per database user. Postgres and Kafka are StatefulSets, Redis a Deployment without a disk; one copy each.
+  The gateway is the only door (`localhost:8088`); on a real cluster that would be an Ingress or an OpenShift Route. The log stack does not
+  fit beside it, so logs are read with `kubectl logs`. Pods run non-root with a read-only file system, so they port to OpenShift.
+- **When a booking pod dies:** the gateway retries on another pod (safe thanks to the Idempotency-Key), Kafka hands its partitions to the
+  survivor after 10 s, and Kubernetes restarts it. Real example: [`kubernetes-logs.md`](kubernetes-logs.md).

@@ -1,0 +1,11 @@
+# The only door into the cluster: node port 30080, which kind publishes as localhost:8088.
+# On a real cluster this would be an Ingress (or an OpenShift Route).
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway-external
+spec:
+  type: NodePort
+  selector: { app: api-gateway }
+  ports:
+    - { name: http, port: 8080, targetPort: http, nodePort: 30080 }

@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog-service
+  labels: { app: catalog-service, tier: service }
+spec:
+  # No "replicas": the default is 1, and re-applying this file must not undo a scale-up.
+  selector:
+    matchLabels: { app: catalog-service }
+  template:
+    metadata:
+      labels: { app: catalog-service }
+    spec:
+      containers:
+        - name: app
+          image: bms/catalog-service
+          ports:
+            - { name: http, containerPort: 8081 }
+          env:
+            - { name: JAVA_OPTS, value: "-Xmx96m" }
+            - { name: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE, value: "5" }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: catalog-service-db, key: password }
+          resources:
+            requests: { cpu: 100m, memory: 260Mi }   # what the scheduler reserves
+            limits: { cpu: "2", memory: 420Mi }       # above this: CPU is throttled, memory means the pod is killed
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog-service
+spec:
+  selector: { app: catalog-service }
+  ports:
+    - { name: http, port: 8081, targetPort: http }

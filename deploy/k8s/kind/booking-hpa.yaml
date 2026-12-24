@@ -1,0 +1,20 @@
+# Autoscaling for booking-service. Separate from the overlay: on 8 GB a second copy is only affordable
+# for a demo. Turn on with: kubectl apply -n bms -f deploy/k8s/kind/booking-hpa.yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: booking-service
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: booking-service }
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: 50 }   # % of the CPU *request* (500m), not of the limit
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0       # a sale starts in a second: react at once
+    scaleDown:
+      stabilizationWindowSeconds: 60      # but do not flap when load dips

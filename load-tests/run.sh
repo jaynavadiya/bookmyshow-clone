@@ -6,14 +6,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 SCENARIO=${1:?usage: run.sh flash-sale|browse [label]}
 LABEL=${2:-$SCENARIO}
-CATALOG=http://localhost:8081
 export GATEWAY_URL="${GATEWAY_URL:-http://localhost:${GATEWAY_PORT:-8088}}"
 OUT="build/load-tests/$(date +%H%M%S)-$LABEL.json"
-psql_() { docker exec -i bms-postgres-1 psql -U postgres -d bms -At -F '|' "$@"; }
+# How to reach Postgres; deploy/k8s/demo.sh points this at the pod in the cluster instead.
+PSQL_EXEC="${PSQL_EXEC:-docker exec -i bms-postgres-1}"
+psql_() { $PSQL_EXEC psql -U postgres -d bms -At -F '|' "$@"; }
 
-EVENT_ID=$(curl -fsS "$CATALOG/api/catalog/events" | jq '.[0].id')
+EVENT_ID=$(curl -fsS "$GATEWAY_URL/api/catalog/events" | jq '.[0].id')
 STARTS_AT=$(jq -nr 'now + 604800 | todate')
-SHOW_ID=$(curl -fsS -X POST "$CATALOG/api/catalog/shows" -H 'Content-Type: application/json' -d "{
+SHOW_ID=$(curl -fsS -X POST "$GATEWAY_URL/api/catalog/shows" -H 'Content-Type: application/json' -d "{
   \"eventId\":$EVENT_ID,\"venueId\":1,\"startsAt\":\"$STARTS_AT\",
   \"sectionPrices\":{\"1\":100,\"2\":100,\"3\":100,\"4\":100,\"5\":100}}" | jq .id)
 for _ in $(seq 1 120); do
@@ -32,7 +33,7 @@ jq -r '.metrics
   "requests   \(.http_reqs.count) (\(.http_reqs.rate|round)/s)   not sent (k6 or system saturated): \(.dropped_iterations.count // 0)",
   "all        " + ms("http_req_duration"),
   (if .bms_held or .bms_conflict or .bms_error then
-    "held 201   \(.bms_held.count // 0)   " + ms("bms_held_duration"),
+    "held       \(.bms_held.count // 0)   " + ms("bms_held_duration"),
     "409        \(.bms_conflict.count // 0)   " + ms("bms_conflict_duration"),
     "429        \(.bms_rate_limited.count // 0)     errors \(.bms_error.count // 0)" else empty end)' "$OUT"
 [ "$K6_EXIT" = 0 ] || echo "k6 thresholds failed (exit $K6_EXIT), see ${OUT%.json}.log"

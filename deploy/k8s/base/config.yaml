@@ -1,0 +1,12 @@
+# Where things are. Inside the cluster a Service's name is its host name.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: bms-config
+data:
+  DB_URL: jdbc:postgresql://postgres:5432/bms
+  REDIS_HOST: redis
+  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+  CATALOG_SERVICE_URL: http://catalog-service:8081
+  BOOKING_SERVICE_URL: http://booking-service:8082
+  PAYMENT_SERVICE_URL: http://payment-service:8083

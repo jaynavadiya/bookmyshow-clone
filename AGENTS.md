@@ -90,6 +90,8 @@ curl localhost:8080/api/catalog/ping              # smoke test through the gatew
 ./scripts/demo-flow.sh                            # end-to-end: show → hold → payment → confirmed (needs all 4 services)
 load-tests/stack.sh start && RATE=300 load-tests/run.sh flash-sale   # load test + invariant check (load-tests/README.md)
 docker compose -f deploy/compose/docker-compose.yml --profile observability up -d --wait postgres redis kafka filebeat   # + Elasticsearch, Kibana (~1.9 GB; stop for tests)
+deploy/k8s/cluster.sh up                          # everything on Kubernetes, gateway on 8088 (stop Compose first; ~3 GB of Docker's memory)
+deploy/k8s/demo.sh crash                          # or rollout | scale: Kubernetes demos under load
 BMS_PAYMENT_FAILURE_RATE=1.0 ./gradlew :services:payment-service:bootRun   # force payment failures
 ```
 

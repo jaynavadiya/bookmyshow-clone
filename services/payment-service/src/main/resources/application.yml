@@ -29,6 +29,11 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest
       enable-auto-commit: false
+      properties:
+        # How long Kafka waits before giving a dead consumer's partitions to someone else. With the default
+        # of 45 s, a crashed pod left its bookings waiting that long (ADR 0011).
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000   # at most a third of the session timeout, so one lost heartbeat is harmless
     listener:
       observation-enabled: true    # continue the trace found in each record's headers
 server:

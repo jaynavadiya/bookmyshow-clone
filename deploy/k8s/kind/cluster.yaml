@@ -1,0 +1,11 @@
+# A one-node cluster: that node is a single Docker container named bms-control-plane.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: bms
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed
+    extraPortMappings:
+      - containerPort: 30080      # the gateway's NodePort (gateway-nodeport.yaml)
+        hostPort: 8088            # same port as load-tests/stack.sh, so the scripts work unchanged
+        listenAddress: 127.0.0.1
