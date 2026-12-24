@@ -8,6 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 RUN_DIR=build/load-tests
 JAVA="${JAVA25:-/opt/homebrew/opt/openjdk@25/bin/java}"
+[ -x "$JAVA" ] || JAVA=java   # not this Mac: use the default Java, which must then be 25
 GATEWAY_PORT="${GATEWAY_PORT:-8088}"
 mkdir -p "$RUN_DIR"
 

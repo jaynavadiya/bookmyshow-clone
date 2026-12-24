@@ -49,9 +49,9 @@
 - ✅ Fixed on the way: gateway retry on broken connections, Kafka session timeout, connections that ignored new pods
 - Not done: running on a real OpenShift cluster (backlog)
 
-## Phase 5 — Resume-ready polish ⏭️
-- README: architecture diagram, how to run, load test numbers, demo GIF
-- Resume bullets drafted from real numbers
+## Phase 5 — Resume-ready polish ✅
+- ✅ README: what it proves, architecture diagram, failure handling, how to run, decisions, limits
+- ✅ Recording of a real crash demo (`docs/images/crash-demo.gif`)
 
 ## Phase 6+ — Extensions (backlog) 📋
 - Gzip the cached seat map; batch claim releases in the expiry sweeper

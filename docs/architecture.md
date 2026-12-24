@@ -106,13 +106,13 @@ sequenceDiagram
     alt any seat not available
         B-->>U: 409 Conflict (seats taken)
     else all seats held
-        B-->>U: 202 Accepted {bookingId, holdExpiresAt}
+        B-->>U: 201 Created {bookingId, holdExpiresAt}, status PENDING
         B->>K: outbox relay publishes BookingRequested
         K->>P: BookingRequested
-        P->>P: charge (mock; may fail / be slow)
+        P->>P: charge (mock, may fail or be slow)
         P->>K: PaymentSucceeded | PaymentFailed
         K->>B: result
-        B->>DB: TX: seats BOOKED + booking CONFIRMED<br/>or seats AVAILABLE + booking FAILED
+        B->>DB: TX: seats BOOKED + booking CONFIRMED<br/>or seats AVAILABLE + booking CANCELLED
     end
     Note over B,DB: Scheduled sweeper releases holds past holdExpiresAt
 ```
