@@ -40,7 +40,9 @@ Manifests are written to also run unchanged on OpenShift.
    - Events are versioned (`BookingConfirmed.v1`); add fields, don't change meaning.
 2. **Every change keeps docs current**: update `docs/roadmap.md` status; update
    `docs/architecture.md` when components/flows change; add an ADR for decisions.
-   New jargon goes into `docs/glossary.md`.
+   New jargon goes into `docs/glossary.md`. When code introduces a Java/Spring/infra concept the
+   developer may not know, add or extend a study note in `docs/learning/` (concept from first
+   principles, tied to the repo's code, plus likely interview questions) and index it in its README.
 3. **Database changes only via Liquibase** changelogs. Never edit an applied changeset.
 4. **Correctness over speed** in booking: no double-selling is a tested invariant
    (integration tests + k6 post-run verification).
@@ -70,7 +72,7 @@ deploy/
   compose/              docker-compose for local infra + services
   k8s/                  Kubernetes manifests (kind; OpenShift-compatible)
 load-tests/             k6 scripts
-docs/                   architecture, roadmap, glossary, decisions (ADRs)
+docs/                   architecture, roadmap, glossary, decisions (ADRs), learning (study notes)
 ```
 
 ## Common commands
@@ -85,8 +87,12 @@ docker compose -f deploy/compose/docker-compose.yml down      # stop (keeps data
 docker exec -it bms-postgres-1 psql -U catalog_svc -d bms     # DB shell as a service role
 docker exec bms-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 curl localhost:8080/api/catalog/ping              # smoke test through the gateway
+./scripts/demo-flow.sh                            # end-to-end: show → hold → payment → confirmed (needs all 4 services)
+BMS_PAYMENT_FAILURE_RATE=1.0 ./gradlew :services:payment-service:bootRun   # force payment failures
 ```
 
 Ports: gateway 8080 (`GATEWAY_PORT` to override; the dev machine often has a node app on 8080),
 catalog 8081, booking 8082, payment 8083, Postgres 15432 (`POSTGRES_PORT`; native Postgres on this Mac owns 5432/5433), Redis 6379,
 Kafka 9092 (containers use `kafka:29092`), Kafka UI http://localhost:8090.
+The shell's default `java` (JAVA_HOME) is 21: `bootRun` is fine (Gradle toolchain picks JDK 25), but
+for `java -jar` use `/opt/homebrew/opt/openjdk@25/bin/java`.

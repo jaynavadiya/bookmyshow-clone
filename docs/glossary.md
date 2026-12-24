@@ -15,6 +15,12 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Quorum:** in some distributed databases (Cassandra, etcd, ZooKeeper), a write is accepted only when a majority of nodes confirm it, so any majority you later read from includes at least one node with the latest value.
 - **Single point of failure (SPOF):** a component whose failure takes the whole system down.
 
+## Java / Spring
+- **Functional interface:** an interface with exactly one abstract method (e.g. `KeyResolver`, `Function`, `Runnable`). See `learning/02`.
+- **Lambda:** a short way to implement a functional interface inline: `x -> x * 2`.
+- **Reactive (WebFlux):** non-blocking web stack on a few event-loop threads; results are `Mono` (0..1) or `Flux` (0..N). See `learning/01`.
+- **Auto-configuration:** Spring Boot creating beans based on what's on the classpath and what you haven't defined yourself.
+
 ## Kafka
 - **Topic:** a named stream of events (e.g. `booking.events`). Like a Solace topic, but stored durably as a log.
 - **Partition:** a topic is split into partitions for parallelism; order is guaranteed only *within* a partition. Events with the same key (e.g. bookingId) go to the same partition.
@@ -33,3 +39,23 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Probe:** liveness (restart me if I'm stuck) / readiness (don't send me traffic yet).
 - **kind:** "Kubernetes in Docker": a local cluster whose nodes are Docker containers.
 - **OpenShift:** Red Hat's Kubernetes distribution with stricter security defaults and extras (Routes, BuildConfigs).
+
+## Added in Phase 1
+- **Idempotent consumer:** a consumer that can safely receive the same event twice. Ours records each `eventId` in `processed_event` in the same transaction as the work; a duplicate hits the primary key and is skipped.
+- **`FOR UPDATE SKIP LOCKED`:** Postgres row locking that skips rows another transaction has locked instead of waiting. Lets several workers drain one queue table without blocking or double-processing.
+- **`acks=all` / idempotent producer:** the broker acknowledges a write only after all in-sync replicas have it; the idempotent producer attaches sequence numbers so a retried send isn't stored twice.
+- **Offset commit:** a consumer telling Kafka "I've processed up to here". We commit only after successful processing (auto-commit off), so a crash means reprocessing, never skipping.
+- **Dead-letter topic (DLT):** where events that keep failing are parked for inspection and replay, instead of blocking the partition or being dropped.
+- **ProblemDetail (RFC 9457):** the standard JSON shape for HTTP errors (`type`, `title`, `status`, `detail`).
+- **Testcontainers / `@ServiceConnection`:** tests start real Postgres/Kafka in Docker; `@ServiceConnection` wires their URLs into Spring Boot automatically.
+- **Spring Boot auto-configuration:** a library registers configuration classes in `META-INF/spring/...AutoConfiguration.imports`; any app that has the jar on its classpath gets those beans automatically (that's how `libs/messaging` plugs in).
+- **Cache-aside with TTL:** read from cache; on miss read the DB and store with an expiry. Stale for at most the TTL.
+- **Lazy expiry:** treating a record as expired at read/write time (`held_until < now()`) instead of waiting for a cleanup job. The sweeper only tidies up afterwards.
+- **`RETURNING`:** Postgres clause that returns the rows an INSERT/UPDATE/DELETE touched, saving a second query.
+- **SEATS_LOST:** cancel reason when payment succeeds after the hold expired and another user already re-held the seats; the payment is refunded.
+- **Compensating action:** the "undo" step of a saga, e.g. releasing seats and refunding when a later step fails.
+- **Choreography vs orchestration:** in a choreographed saga each service reacts to others' events; in orchestration a central coordinator tells each service what to do next.
+- **Token bucket (rate limiting):** each user has a bucket refilled at N tokens/s up to a burst capacity; each request takes a token; an empty bucket means `429 Too Many Requests`.
+- **Exponential backoff:** waiting progressively longer between retries (500 ms, 1 s, 2 s…) so a struggling dependency isn't hammered.
+- **Savepoint:** a marker inside a DB transaction you can roll back to without aborting the whole transaction.
+- **2PC (two-phase commit):** a protocol for one atomic transaction across several systems; blocking and fragile, which is why microservices use sagas instead.

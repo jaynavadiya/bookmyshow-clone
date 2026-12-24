@@ -4,8 +4,52 @@ spring:
   threads:
     virtual:
       enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/bms}
+    username: ${DB_USER:booking_svc}
+    password: ${DB_PASSWORD:booking_svc}
+    hikari:
+      maximum-pool-size: 20
+  liquibase:
+    default-schema: booking   # also holds Liquibase's own bookkeeping tables
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+  jpa:
+    open-in-view: false       # no DB connection held while rendering the HTTP response
+    hibernate:
+      ddl-auto: validate      # Liquibase owns the schema; Hibernate only checks entities match it
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      timeout: 200ms          # the seat-map cache must never make the endpoint slow when Redis misbehaves
+      connect-timeout: 500ms
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 10s       # catalog's seat list is a big response
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all                # wait for all in-sync replicas
+      properties:
+        enable.idempotence: true   # broker de-duplicates producer retries
+    consumer:
+      group-id: booking-service
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest  # a new consumer group reads the topic from the start
+      enable-auto-commit: false    # offsets are committed by the listener container after the handler returns
 server:
   port: 8082
+
+bms:
+  booking:
+    hold-ttl: 10m             # how long selected seats stay reserved while the user pays (ADR 0004)
+    sweeper-interval: 5s      # how often expired PENDING bookings are cancelled
+    seatmap-cache-ttl: 2s     # Redis TTL of the seat-map response
+  catalog:
+    url: ${CATALOG_SERVICE_URL:http://localhost:8081}
 
 logging:
   structured:
