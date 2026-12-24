@@ -36,6 +36,7 @@ bms:
     latency-min: 50ms
     latency-max: 150ms
     failure-rate: 0.1
+    consumer-threads: 24      # parallel charges; at most one per partition of booking.booking-events
 
 logging:
   structured:

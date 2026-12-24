@@ -14,8 +14,10 @@ How these differ from the other docs:
 |---|------|----------|-------------------|
 | 01 | [Gateway rate limiting & reactive Spring](01-gateway-rate-limiting-and-reactive.md) | token bucket, Redis + Lua atomicity, Spring Cloud Gateway filters, WebFlux vs MVC, `Mono`/`Flux`, virtual threads | `services/api-gateway` |
 | 02 | [Lambdas & functional interfaces](02-lambdas-and-functional-interfaces.md) | functional interface, lambda syntax, method references, `java.util.function`, effectively final | `RateLimitConfig.userKeyResolver()` |
+| 03 | [Load testing & finding bottlenecks](03-load-testing-and-bottlenecks.md) | percentiles, open vs closed load, Little's Law, cache stampede, Redis Lua claims, virtual-thread pinning | `load-tests/`, `SeatMapCache`, `RedisSeatClaimGate` |
 
 ## Suggested study order for interviews
 1. Core Java: 02 (lambdas), then collections and streams, then concurrency.
 2. Spring: beans and DI, auto-configuration, MVC vs WebFlux (01), transactions.
-3. Distributed: the ADRs 0004–0007 (concurrency, outbox, idempotency, saga).
+3. Distributed: the ADRs 0004–0009 (concurrency, outbox, idempotency, saga, Redis gate).
+4. Performance: 03, then `docs/load-test-results.md`.

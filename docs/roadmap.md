@@ -26,12 +26,15 @@
 - ✅ `scripts/demo-flow.sh` end-to-end demo
 - ✅ api-gateway: per-user rate limiting (Redis token bucket)
 
-## Phase 2 — Load testing ⏭️
-- k6 scenarios: browse, flash-sale spike on one show, payment failures
-- Post-run invariant check: zero seats sold twice
-- Record results (throughput, p95/p99) in `docs/load-test-results.md`; fix bottlenecks; re-run
+## Phase 2 — Load testing ✅
+- ✅ `load-tests/`: k6 flash sale and browsing, service runner, payment-failure variant
+- ✅ Invariant check after every flash sale: zero seats sold twice (8 checks over seats, bookings, payments)
+- ✅ Results in `docs/load-test-results.md`
+- ✅ Fixed: payment throughput, seat-map stampede (ADR 0009), missing `hold_id` index
+- ✅ Redis-Lua claim gate built and compared with Postgres only (ADR 0008); optional, off by default
+- ⚠️ Open: one unreproduced startup hang (virtual threads + packed jar); mitigated by running extracted jars
 
-## Phase 3 — Observability 📋
+## Phase 3 — Observability ⏭️
 - Elasticsearch + Kibana + Filebeat in compose
 - Trace propagation across HTTP and Kafka; traceId in every log line
 - Kibana saved searches/dashboard for a booking's journey and error rates
@@ -39,6 +42,7 @@
 ## Phase 4 — Kubernetes 📋
 - kind cluster; manifests per service (OpenShift-compatible); infra in-cluster
 - Probes, resource limits, ConfigMaps/Secrets, HPA demo
+- Images use the extracted jar layout; warm up before readiness (startup hang, `load-test-results.md`)
 - (Optional) Helm or Kustomize
 
 ## Phase 5 — Resume-ready polish 📋
@@ -46,6 +50,7 @@
 - Resume bullets drafted from real numbers
 
 ## Phase 6+ — Extensions (backlog) 📋
+- Gzip the cached seat map; batch claim releases in the expiry sweeper
 - DLT replay tooling; outbox cleanup job
 - Idempotency: reject same key with different body (422)
 - Virtual waiting room / queue for on-sale spikes

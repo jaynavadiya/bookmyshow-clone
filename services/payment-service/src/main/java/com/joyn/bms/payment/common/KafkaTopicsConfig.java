@@ -12,23 +12,23 @@ class KafkaTopicsConfig {
 
     @Bean
     NewTopic paymentEventsTopic() {
-        return topic(Topics.PAYMENT_PAYMENT_EVENTS);
+        return topic(Topics.PAYMENT_PAYMENT_EVENTS, Topics.DEFAULT_PARTITIONS);
     }
 
     @Bean
     NewTopic bookingEventsDeadLetterTopic() {
         // Same partition count as the source topic: dead-lettering reuses the partition number.
-        return topic(Topics.deadLetterOf(Topics.BOOKING_BOOKING_EVENTS));
+        return topic(Topics.deadLetterOf(Topics.BOOKING_BOOKING_EVENTS), Topics.BOOKING_EVENTS_PARTITIONS);
     }
 
-    private static NewTopic topic(String name) {
-        return TopicBuilder.name(name).partitions(6).replicas(1).build();
+    private static NewTopic topic(String name, int partitions) {
+        return TopicBuilder.name(name).partitions(partitions).replicas(1).build();
     }
 
     // booking-service declares booking.booking-events itself (it is the producer); declaring it here too
     // with identical settings is harmless and lets payment-service start first on a fresh broker.
     @Bean
     NewTopic bookingEventsTopic() {
-        return topic(Topics.BOOKING_BOOKING_EVENTS);
+        return topic(Topics.BOOKING_BOOKING_EVENTS, Topics.BOOKING_EVENTS_PARTITIONS);
     }
 }

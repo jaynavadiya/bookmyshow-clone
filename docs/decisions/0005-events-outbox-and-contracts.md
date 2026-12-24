@@ -59,7 +59,7 @@ processes the event. Acceptable: if the call fails, the consumer retries (event 
   its partition is blocked. DLT topics are declared explicitly with the same partition count as the
   source (an auto-created 1-partition DLT can't receive records from partitions 1–5). Spring Kafka 4
   defaults to a `-dlt` suffix, so we pass our own resolver. **Still missing:** DLT replay tooling.
-- **Every topic is declared explicitly** (`NewTopic`, 6 partitions). A topic auto-created by the
+- **Every topic is declared explicitly** (`NewTopic`, 6 partitions; `booking.booking-events` and its DLT have 24, ADR 0009). A topic auto-created by the
   broker gets 1 partition, which silently caps consumer parallelism at 1.
 - Events can arrive more than once and slightly delayed; every consumer must tolerate both.
 - Outbox table must be cleaned periodically (published rows older than N days); added later.

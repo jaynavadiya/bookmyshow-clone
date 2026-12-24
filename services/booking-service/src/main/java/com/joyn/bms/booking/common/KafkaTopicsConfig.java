@@ -16,21 +16,21 @@ class KafkaTopicsConfig {
 
     @Bean
     NewTopic bookingEventsTopic() {
-        return topic(Topics.BOOKING_BOOKING_EVENTS);
+        return topic(Topics.BOOKING_BOOKING_EVENTS, Topics.BOOKING_EVENTS_PARTITIONS);
     }
 
     @Bean
     NewTopic showEventsDeadLetterTopic() {
-        return topic(Topics.deadLetterOf(Topics.CATALOG_SHOW_EVENTS));
+        return topic(Topics.deadLetterOf(Topics.CATALOG_SHOW_EVENTS), Topics.DEFAULT_PARTITIONS);
     }
 
     @Bean
     NewTopic paymentEventsDeadLetterTopic() {
-        return topic(Topics.deadLetterOf(Topics.PAYMENT_PAYMENT_EVENTS));
+        return topic(Topics.deadLetterOf(Topics.PAYMENT_PAYMENT_EVENTS), Topics.DEFAULT_PARTITIONS);
     }
 
-    private static NewTopic topic(String name) {
-        // 6 partitions = up to 6 parallel consumers per group; replication 1: one local broker.
-        return TopicBuilder.name(name).partitions(6).replicas(1).build();
+    private static NewTopic topic(String name, int partitions) {
+        // Partitions = the most consumers of one group that can work in parallel; replication 1: one local broker.
+        return TopicBuilder.name(name).partitions(partitions).replicas(1).build();
     }
 }

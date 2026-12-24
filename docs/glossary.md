@@ -59,3 +59,15 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Exponential backoff:** waiting progressively longer between retries (500 ms, 1 s, 2 s…) so a struggling dependency isn't hammered.
 - **Savepoint:** a marker inside a DB transaction you can roll back to without aborting the whole transaction.
 - **2PC (two-phase commit):** a protocol for one atomic transaction across several systems; blocking and fragile, which is why microservices use sagas instead.
+
+## Added in Phase 2
+- **p50 / p95 / p99:** the latency that 50 / 95 / 99% of requests were at or below.
+- **Open vs closed load model:** requests arrive at a fixed rate regardless of responses (open), or each user waits for a reply first (closed).
+- **Coordinated omission:** a closed test slows down with the server, so it under-reports bad latency.
+- **Invariant:** something that must always be true, e.g. "a seat has at most one confirmed booking".
+- **Cache stampede:** a popular entry expires and all requests hit the database at once.
+- **Single flight:** when many callers miss together, one loads and the others share its result.
+- **Lua script (Redis):** several Redis operations run as one uninterruptible step.
+- **Claim gate:** our optional Redis check that rejects a request before Postgres if a seat is already claimed.
+- **Fail open:** when a protective component breaks, let requests through instead of blocking them.
+- **Carrier thread / pinning:** virtual threads run on a few real "carrier" threads; a pinned one cannot give its carrier back while it waits.

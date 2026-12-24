@@ -48,6 +48,8 @@ bms:
     hold-ttl: 10m             # how long selected seats stay reserved while the user pays (ADR 0004)
     sweeper-interval: 5s      # how often expired PENDING bookings are cancelled
     seatmap-cache-ttl: 2s     # Redis TTL of the seat-map response
+    seatmap-local-cache-ttl: 1s   # in-memory copy per instance in front of Redis; worst-case staleness = sum of both
+    hold-strategy: postgres   # or redis-lua: claim seats in Redis first to reject losers early (env BMS_BOOKING_HOLDSTRATEGY)
   catalog:
     url: ${CATALOG_SERVICE_URL:http://localhost:8081}
 

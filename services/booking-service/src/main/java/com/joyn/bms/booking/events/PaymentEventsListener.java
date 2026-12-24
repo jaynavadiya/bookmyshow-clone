@@ -35,7 +35,8 @@ class PaymentEventsListener {
         this.tx = tx;
     }
 
-    @KafkaListener(topics = Topics.PAYMENT_PAYMENT_EVENTS)
+    // One thread per partition; confirms are short DB transactions, so 6 comfortably outpace payments.
+    @KafkaListener(topics = Topics.PAYMENT_PAYMENT_EVENTS, concurrency = "6")
     void onMessage(String message) {
         EventEnvelope envelope = envelopes.parse(message);
         if (envelope.version() != 1) {

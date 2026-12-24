@@ -25,9 +25,9 @@ class SeatMapController {
     }
 
     @GetMapping("/{showId}/seats")
-    ResponseEntity<String> seatMap(@PathVariable long showId) {
-        // Cached as the finished JSON text, so a hit skips both the query and serialisation.
-        String body = cache.get(showId, () -> {
+    ResponseEntity<byte[]> seatMap(@PathVariable long showId) {
+        // Cached as the finished JSON text, so a hit skips the query, serialisation and encoding.
+        byte[] body = cache.get(showId, () -> {
             var result = seats.findAvailability(showId);
             return result.isEmpty() ? null : json.writeValueAsString(result);
         });

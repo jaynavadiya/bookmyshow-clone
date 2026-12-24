@@ -51,8 +51,8 @@ their pending bookings, so state and events stay tidy.
 
 Redis is used where losing data is an inconvenience, never where it would cause an oversell:
 seat-map/availability cache for browsing (seconds of staleness acceptable), gateway rate
-limiting, later waiting-room tokens. A Redis-Lua hold implementation may be built in Phase 2
-purely as a load-test comparison.
+limiting, later waiting-room tokens. A Redis-Lua gate in front of this UPDATE was built
+and compared in Phase 2 (ADR 0008).
 
 ## Consequences
 
