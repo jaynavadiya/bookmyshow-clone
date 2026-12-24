@@ -1,0 +1,8 @@
+17:20:53  booking-service-c87874698-5blff ready=1/1 Running restarts=1
+17:20:53  booking-service-c87874698-6gsgf ready=1/1 Running restarts=0
+17:21:08  >>> killing booking-service-c87874698-5blff without warning (like a crash)
+17:21:10  booking-service-c87874698-5blff ready=0/1 Error restarts=1
+17:21:12  booking-service-c87874698-5blff ready=0/1 CrashLoopBackOff restarts=1
+17:21:20  booking-service-c87874698-5blff ready=0/1 Running restarts=2
+17:21:30  booking-service-c87874698-5blff ready=0/1 Running restarts=2
+17:21:33  booking-service-c87874698-5blff ready=1/1 Running restarts=2

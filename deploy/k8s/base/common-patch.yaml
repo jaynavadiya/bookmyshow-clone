@@ -1,0 +1,59 @@
+# Applied to every service Deployment (see kustomization.yaml), so these rules are written once.
+# Shared container name "app" is what lets one patch fit all. Final result: kubectl kustomize deploy/k8s/kind
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: any
+spec:
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                 # start one new pod first...
+      maxUnavailable: 0           # ...and remove an old one only once the new one is ready
+  template:
+    spec:
+      # Must exceed preStop (5 s) + Spring's graceful shutdown (up to 30 s), or requests get cut off.
+      terminationGracePeriodSeconds: 45
+      automountServiceAccountToken: false   # our code never talks to the Kubernetes API
+      enableServiceLinks: false             # no legacy <SERVICE>_PORT variables in the environment
+      securityContext:
+        runAsNonRoot: true                  # no fixed user id here: OpenShift assigns its own
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: app
+          imagePullPolicy: IfNotPresent     # images are loaded into kind, there is no registry
+          envFrom:
+            - configMapRef: { name: bms-config }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          # Three questions, three probes:
+          # startup:   has it finished starting? The other two wait for this, so a slow start is not "dead".
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            failureThreshold: 90
+          # readiness: may it get traffic right now? If not, it leaves the Service but keeps running.
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 3
+            timeoutSeconds: 2
+            failureThreshold: 3
+          # liveness:  is it broken beyond repair? Then restart it. Deliberately does NOT check Postgres or
+          # Kafka: restarting us does not fix them, and would turn their hiccup into our outage.
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6             # generous: under heavy load slow is not the same as dead
+          lifecycle:
+            preStop:
+              # Removing a pod from the Service takes a moment to reach every client. Keep serving meanwhile.
+              sleep: { seconds: 5 }
+      volumes:
+        - name: tmp
+          emptyDir: {}

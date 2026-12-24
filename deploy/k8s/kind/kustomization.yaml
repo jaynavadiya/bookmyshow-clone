@@ -1,0 +1,20 @@
+# Overlay for the local kind cluster = base + what only makes sense on a laptop.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bms
+resources:
+  - ../base
+  - gateway-nodeport.yaml
+images:                           # change newTag to roll out another version
+  - { name: bms/api-gateway, newTag: dev }
+  - { name: bms/catalog-service, newTag: dev }
+  - { name: bms/booking-service, newTag: dev }
+  - { name: bms/payment-service, newTag: dev }
+patches:
+  # No room for a second copy of everything on a laptop: these three stop the old pod first, so updating
+  # them means a short outage. booking-service keeps the zero-downtime strategy from the base.
+  - target: { kind: Deployment, name: api-gateway|catalog-service|payment-service }
+    patch: |-
+      - op: replace
+        path: /spec/strategy
+        value: { type: Recreate }

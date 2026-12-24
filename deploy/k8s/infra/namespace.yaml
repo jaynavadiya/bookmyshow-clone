@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bms
+  labels:
+    # The cluster refuses any pod here that wants root, extra privileges or host access. Close to what
+    # OpenShift enforces by default, so a violation shows up on the laptop already.
+    pod-security.kubernetes.io/enforce: restricted

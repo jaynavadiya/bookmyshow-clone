@@ -1,0 +1,34 @@
+# timeline
+17:38:32  booking-service-569657fff8-674rs ready=1/1 Running restarts=0
+17:38:42  >>> rolling out a new version (same code, new pod template)
+17:38:42  booking-service-698bc4cf67-jjjsc ready=0/1 Pending restarts=0
+17:38:42  booking-service-698bc4cf67-jjjsc ready=0/1 Pending restarts=0
+Waiting for deployment "booking-service" rollout to finish: 0 out of 1 new replicas have been updated...
+Waiting for deployment "booking-service" rollout to finish: 1 old replicas are pending termination...
+17:38:42  booking-service-698bc4cf67-jjjsc ready=0/1 ContainerCreating restarts=0
+17:38:43  booking-service-698bc4cf67-jjjsc ready=0/1 ContainerCreating restarts=0
+17:38:43  booking-service-698bc4cf67-jjjsc ready=0/1 Running restarts=0
+17:38:45  booking-service-698bc4cf67-jjjsc ready=0/1 Running restarts=0
+17:38:53  booking-service-698bc4cf67-jjjsc ready=0/1 Running restarts=0
+17:38:56  booking-service-698bc4cf67-jjjsc ready=1/1 Running restarts=0
+Waiting for deployment "booking-service" rollout to finish: 1 old replicas are pending termination...
+17:38:56  booking-service-569657fff8-674rs ready=1/1 Terminating restarts=0
+deployment "booking-service" successfully rolled out
+17:38:56  booking-service-569657fff8-674rs ready=1/1 Terminating restarts=0
+17:38:56  >>> rollout finished
+17:39:03  booking-service-569657fff8-674rs ready=0/1 Error restarts=0
+17:39:03  booking-service-569657fff8-674rs ready=0/1 Error restarts=0
+17:39:03  booking-service-569657fff8-674rs ready=0/1 Error restarts=0
+
+# kubectl get events
+17:38:42	Normal	Scheduled	booking-service-698bc4cf67-jjjsc	Successfully assigned bms/booking-service-698bc4cf67-jjjsc to bms-control-plane
+17:38:42	Normal	SuccessfulCreate	booking-service-698bc4cf67	Created pod: booking-service-698bc4cf67-jjjsc
+17:38:43	Normal	Started	booking-service-698bc4cf67-jjjsc	Container started
+17:38:43	Normal	Created	booking-service-698bc4cf67-jjjsc	Container created
+17:38:43	Normal	Pulled	booking-service-698bc4cf67-jjjsc	Container image "bms/booking-service:dev" already present on machine and can be accessed by the pod
+17:38:51	Warning	Unhealthy	booking-service-698bc4cf67-jjjsc	Startup probe failed: Get "http://10.244.0.29:8082/actuator/health/liveness": dial tcp 10.244.0.29:8082: connect: connection refused
+17:38:53	Warning	Unhealthy	booking-service-698bc4cf67-jjjsc	Readiness probe failed: HTTP probe failed with statuscode: 503
+17:38:56	Normal	SuccessfulDelete	booking-service-569657fff8	Deleted pod: booking-service-569657fff8-674rs
+17:38:56	Normal	Killing	booking-service-569657fff8-674rs	Stopping container app
+17:38:56	Normal	ScalingReplicaSet	booking-service	(combined from similar events): Scaled down replica set booking-service-569657fff8 from 1 to 0
+17:39:02	Warning	Unhealthy	booking-service-569657fff8-674rs	Readiness probe failed: Get "http://10.244.0.23:8082/actuator/health/readiness": dial tcp 10.244.0.23:8082: connect: connection refused

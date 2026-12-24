@@ -1,0 +1,11 @@
+# Reports CPU and memory per pod: needed by the autoscaler and by "kubectl top".
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.9.2/components.yaml
+patches:
+  - target: { kind: Deployment, name: metrics-server }
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kubelet-insecure-tls   # kind's node certificate is self-signed; never do this on a real cluster

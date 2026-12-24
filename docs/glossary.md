@@ -84,3 +84,19 @@ Plain-language definitions for terms used in this repo. Add terms as they appear
 - **Inverted index:** a list of documents per value, which lets Elasticsearch search without scanning everything.
 - **`text` vs `keyword`:** Elasticsearch field types: split into words for searching, or kept whole for exact match and grouping.
 - **Data view (Kibana):** tells Kibana which indices to search, and which field is the time.
+
+## Added in Phase 4
+- **Desired state:** you declare what should run; Kubernetes keeps making reality match it.
+- **Pod / Deployment / StatefulSet:** one running copy / "keep N identical copies" / copies with a fixed name and their own disk.
+- **Service (Kubernetes):** a stable name and address in front of changing pods.
+- **ConfigMap / Secret:** settings / passwords handed to pods. Secrets are only encoded, not encrypted.
+- **Startup, readiness, liveness probe:** finished starting? may it get traffic? must it be restarted?
+- **Request / limit:** resources reserved for a pod / the most it may use.
+- **OOMKilled:** the container was stopped because it used more memory than its limit.
+- **CrashLoopBackOff:** a container keeps dying, so Kubernetes waits longer between restarts.
+- **Rolling update:** replacing pods gradually, new before old.
+- **Graceful shutdown:** finish current requests, accept no new ones, then exit.
+- **HPA (Horizontal Pod Autoscaler):** changes the number of copies based on measured load.
+- **Kustomize:** builds the final YAML from a base plus small patches, without templates.
+- **kind:** "Kubernetes in Docker", a cluster whose nodes are containers.
+- **Consumer rebalance:** Kafka redistributing partitions when a consumer joins, leaves or is presumed dead.

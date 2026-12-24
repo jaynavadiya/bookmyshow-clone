@@ -24,7 +24,7 @@ const errors = new Counter('bms_error');
 const heldTime = new Trend('bms_held_duration', true);
 const conflictTime = new Trend('bms_conflict_duration', true);
 
-http.setResponseCallback(http.expectedStatuses(201, 409)); // a 409 is a correct answer, not a failure
+http.setResponseCallback(http.expectedStatuses(200, 201, 409)); // a 409 is a correct answer, not a failure
 
 export const options = {
   discardResponseBodies: true,
@@ -51,9 +51,10 @@ export default function () {
     headers: { 'Content-Type': 'application/json', 'X-User-Id': user, 'Idempotency-Key': user },
     timeout: '15s',
   });
-  if (res.status === 201) { held.add(1); heldTime.add(res.timings.duration); }
+  // 200 = the gateway retried after a lost connection and got the booking the first attempt had already made.
+  if (res.status === 201 || res.status === 200) { held.add(1); heldTime.add(res.timings.duration); }
   else if (res.status === 409) { conflicts.add(1); conflictTime.add(res.timings.duration); }
   else if (res.status === 429) { rateLimited.add(1); }
   else { errors.add(1); }
-  check(res, { '201 or 409': (r) => r.status === 201 || r.status === 409 });
+  check(res, { 'held or 409': (r) => [200, 201, 409].includes(r.status) });
 }

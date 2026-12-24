@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import org.testcontainers.containers.GenericContainer;
 class GatewayIntegrationTests {
 
     private static final Map<String, String> TRACEPARENTS = new ConcurrentHashMap<>(); // received by the stub, by path
+    private static final AtomicInteger DROPS = new AtomicInteger();
     private static final HttpServer STUB = startStub();
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -77,6 +79,13 @@ class GatewayIntegrationTests {
     }
 
     @Test
+    void aBrokenConnectionIsRetriedInsteadOfFailingTheBooking() {
+        // The stub drops the first two connections of this user, like a pod that was just killed.
+        assertThat(post("dropped-twice")).isEqualTo(200);
+        assertThat(DROPS.get()).isEqualTo(2);
+    }
+
+    @Test
     void oneTraceIdReachesTheServiceTheClientAndTheLog(CapturedOutput output) {
         var response = client.get().uri("/api/bookings/traced").exchange().expectStatus().isOk().returnResult(Void.class);
 
@@ -106,6 +115,11 @@ class GatewayIntegrationTests {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/", exchange -> {
+                if ("dropped-twice".equals(exchange.getRequestHeaders().getFirst("X-User-Id")) && DROPS.get() < 2) {
+                    DROPS.incrementAndGet();
+                    exchange.close(); // no response at all
+                    return;
+                }
                 String traceparent = exchange.getRequestHeaders().getFirst("traceparent");
                 if (traceparent != null) {
                     TRACEPARENTS.put(exchange.getRequestURI().getPath(), traceparent);

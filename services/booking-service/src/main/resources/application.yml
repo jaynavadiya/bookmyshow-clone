@@ -42,6 +42,11 @@ spring:
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       auto-offset-reset: earliest  # a new consumer group reads the topic from the start
       enable-auto-commit: false    # offsets are committed by the listener container after the handler returns
+      properties:
+        # How long Kafka waits before giving a dead consumer's partitions to someone else. With the default
+        # of 45 s, a crashed pod left its bookings waiting that long (ADR 0011).
+        session.timeout.ms: 10000
+        heartbeat.interval.ms: 3000   # at most a third of the session timeout, so one lost heartbeat is harmless
     listener:
       observation-enabled: true    # continue the trace found in each record's headers
 server:
@@ -54,6 +59,7 @@ bms:
     seatmap-cache-ttl: 2s     # Redis TTL of the seat-map response
     seatmap-local-cache-ttl: 1s   # in-memory copy per instance in front of Redis; worst-case staleness = sum of both
     hold-strategy: postgres   # or redis-lua: claim seats in Redis first to reject losers early (env BMS_BOOKING_HOLDSTRATEGY)
+    warmup: false             # true in Kubernetes: send ourselves requests before reporting ready (WarmUp.java)
   catalog:
     url: ${CATALOG_SERVICE_URL:http://localhost:8081}
 

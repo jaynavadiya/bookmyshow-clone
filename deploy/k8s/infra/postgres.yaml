@@ -1,0 +1,63 @@
+# StatefulSet, not Deployment: a stable name (postgres-0) and a disk that stays with it across restarts.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # otherwise POSTGRES_PORT etc. appear in the environment
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70            # the image's own user; fsGroup makes the disk writable for it
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - { containerPort: 5432 }
+          env:
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: postgres-admin, key: password }
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, bms] }
+            periodSeconds: 15              # each check starts a process in the container, so not too often
+            timeoutSeconds: 3
+          resources:
+            requests: { cpu: 200m, memory: 220Mi }
+            limits: { cpu: "2", memory: 512Mi }
+      volumes:
+        - name: init                # created by cluster.sh from deploy/compose/postgres/init (one source)
+          configMap: { name: postgres-init }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  clusterIP: None                 # "headless": the name resolves straight to the pod; nothing to balance
+  selector: { app: postgres }
+  ports:
+    - port: 5432

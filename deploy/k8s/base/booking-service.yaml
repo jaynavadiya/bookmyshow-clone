@@ -1,0 +1,36 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking-service
+  labels: { app: booking-service, tier: service }
+spec:
+  # No "replicas": the default is 1, and re-applying this file must not undo a scale-up.
+  selector:
+    matchLabels: { app: booking-service }
+  template:
+    metadata:
+      labels: { app: booking-service }
+    spec:
+      containers:
+        - name: app
+          image: bms/booking-service
+          ports:
+            - { name: http, containerPort: 8082 }
+          env:
+            - { name: JAVA_OPTS, value: "-Xmx224m" }
+            - { name: BMS_BOOKING_WARMUP, value: "true" }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: booking-service-db, key: password }
+          resources:
+            requests: { cpu: 500m, memory: 420Mi }   # what the scheduler reserves
+            limits: { cpu: "2", memory: 640Mi }       # above this: CPU is throttled, memory means the pod is killed
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking-service
+spec:
+  selector: { app: booking-service }
+  ports:
+    - { name: http, port: 8082, targetPort: http }

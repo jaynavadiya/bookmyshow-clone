@@ -1,0 +1,35 @@
+# timeline + autoscaler
+17:45:06  >>> waiting for the CPU to calm down after the warm-up
+17:45:06  booking-service-698bc4cf67-jjjsc ready=1/1 Running restarts=0
+17:45:22  >>> autoscaler on: 1-2 copies, target 50% of requested CPU
+17:45:42  >>> sale starts
+17:45:42  cpu 14%/50% copies 1
+17:45:52  cpu 10%/50% copies 1
+17:46:02  cpu 10%/50% copies 1
+17:46:07  booking-service-698bc4cf67-kv4kw ready=0/1 Pending restarts=0
+17:46:07  booking-service-698bc4cf67-kv4kw ready=0/1 Pending restarts=0
+17:46:07  booking-service-698bc4cf67-kv4kw ready=0/1 ContainerCreating restarts=0
+17:46:07  booking-service-698bc4cf67-kv4kw ready=0/1 ContainerCreating restarts=0
+17:46:08  booking-service-698bc4cf67-kv4kw ready=0/1 Running restarts=0
+17:46:09  booking-service-698bc4cf67-kv4kw ready=0/1 Running restarts=0
+17:46:12  cpu 87%/50% copies 1
+17:46:22  cpu 93%/50% copies 2
+17:46:32  cpu 93%/50% copies 2
+17:46:34  booking-service-698bc4cf67-kv4kw ready=0/1 Running restarts=0
+17:46:37  booking-service-698bc4cf67-kv4kw ready=1/1 Running restarts=0
+17:46:42  cpu 108%/50% copies 2
+17:46:53  cpu 99%/50% copies 2
+17:47:03  cpu 99%/50% copies 2
+17:47:13  cpu 101%/50% copies 2
+
+# kubectl get events
+17:46:07	Normal	SuccessfulRescale	booking-service	New size: 2; reason: cpu resource utilization (percentage of request) above target
+17:46:07	Normal	SuccessfulCreate	booking-service-698bc4cf67	Created pod: booking-service-698bc4cf67-kv4kw
+17:46:07	Normal	ScalingReplicaSet	booking-service	Scaled up replica set booking-service-698bc4cf67 from 1 to 2
+17:46:07	Normal	Created	booking-service-698bc4cf67-kv4kw	Container created
+17:46:07	Normal	Pulled	booking-service-698bc4cf67-kv4kw	Container image "bms/booking-service:dev" already present on machine and can be accessed by the pod
+17:46:07	Normal	Scheduled	booking-service-698bc4cf67-kv4kw	Successfully assigned bms/booking-service-698bc4cf67-kv4kw to bms-control-plane
+17:46:08	Normal	Started	booking-service-698bc4cf67-kv4kw	Container started
+17:46:29	Warning	Unhealthy	booking-service-698bc4cf67-kv4kw	Startup probe failed: Get "http://10.244.0.39:8082/actuator/health/liveness": dial tcp 10.244.0.39:8082: connect: connection refused
+17:46:32	Warning	Unhealthy	booking-service-698bc4cf67-kv4kw	Startup probe failed: Get "http://10.244.0.39:8082/actuator/health/liveness": context deadline exceeded (Client.Timeout exceeded while await
+17:46:34	Warning	Unhealthy	booking-service-698bc4cf67-kv4kw	Readiness probe failed: HTTP probe failed with statuscode: 503

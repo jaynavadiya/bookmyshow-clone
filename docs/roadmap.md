@@ -41,13 +41,15 @@
 - ✅ Measured the cost under load and removed most of it (`load-test-results.md`)
 - ✅ Kibana: "Booking journey" and "Errors and warnings" searches, "BMS overview" dashboard
 
-## Phase 4 — Kubernetes ⏭️
-- kind cluster; manifests per service (OpenShift-compatible); infra in-cluster
-- Probes, resource limits, ConfigMaps/Secrets, HPA demo
-- Images use the extracted jar layout; warm up before readiness (startup hang, `load-test-results.md`)
-- (Optional) Helm or Kustomize
+## Phase 4 — Kubernetes ✅
+- ✅ `deploy/k8s/cluster.sh up`: kind cluster with all services, Postgres, Redis and Kafka (Kustomize, ADR 0011)
+- ✅ Images: non-root, read-only file system, extracted jars; also run with a random OpenShift-style user id
+- ✅ Probes, requests/limits, ConfigMap/Secrets, warm-up before ready, graceful shutdown
+- ✅ Demos under load (`demo.sh crash|rollout|scale`): 0 user-visible errors, 0 seats sold twice (`kubernetes-logs.md`)
+- ✅ Fixed on the way: gateway retry on broken connections, Kafka session timeout, connections that ignored new pods
+- Not done: running on a real OpenShift cluster (backlog)
 
-## Phase 5 — Resume-ready polish 📋
+## Phase 5 — Resume-ready polish ⏭️
 - README: architecture diagram, how to run, load test numbers, demo GIF
 - Resume bullets drafted from real numbers
 

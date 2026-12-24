@@ -1,0 +1,9 @@
+# Single-copy infrastructure for a laptop. On a real cluster these would be managed services or operators.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: bms
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - kafka.yaml

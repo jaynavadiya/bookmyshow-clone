@@ -13,9 +13,10 @@ that you can explain the problem, the options and the trade-off.
 
 | Question | Story |
 |---|---|
-| "Tell me about a hard bug" | 4 (hang), 7 (logs that arrived late) |
+| "Tell me about a hard bug" | 4 (hang), 7 (logs that arrived late), 11 (42-second wait) |
 | "A performance problem you solved" | 1 (payments), 2 (seat map), 6 (tracing cost) |
-| "A time you were wrong" | 5 (misleading benchmark), 7 (first diagnosis incomplete) |
+| "A time you were wrong" | 5 (misleading benchmark), 7 (first diagnosis incomplete), 12 (unfair comparison) |
+| "What happens when a server dies?" | 10 (retry), 11 (Kafka timeout) |
 | "A trade-off you made" | 3 (Redis gate), 8 (trace through the outbox) |
 | "Something you could not fully solve" | 4 (hang) |
 | "How do you know it is correct?" | 9 (testing the test) |
@@ -103,6 +104,49 @@ that you can explain the problem, the options and the trade-off.
 - **Known gap:** an expired hold is cancelled by another job with its own trace, so we also log `bookingId`.
 - **Lesson:** anything that must survive until later has to be stored with the work.
 - **Code:** `OutboxWriter`, `OutboxRelay`, `TraceContexts`, ADR 0010.
+
+---
+
+## Phase 4: Kubernetes
+
+### 10. A crashed pod gave users errors
+- **Symptom:** killing one of two booking pods with `kill -9` during a sale made the gateway answer `500` for requests that were in flight.
+- **Fix:** the gateway retries on a broken connection, and another pod answers.
+- **Why retrying a POST is safe here:** each booking request has an `Idempotency-Key`. If the dead pod had already saved the booking, the retry returns
+  that same booking instead of making a second one.
+- **Result:** the same test at 200 req/s: 6 errors without the retry, 0 in 8,000 requests with it.
+- **Trade-off:** only broken connections are retried. Retrying timeouts or 5xx would add load to a service already in trouble.
+- **Code:** `api-gateway/application.yml`, `GatewayIntegrationTests`, ADR 0011.
+
+### 11. After a crash, some bookings waited 42 seconds
+- **Symptom:** the crash test had 0 errors and looked perfect. But p95 time to confirmation was 42 s, with a median of 0.4 s.
+- **Cause:** Kafka's session timeout is 45 s by default. Until then it believes the dead pod is alive, and its messages wait.
+- **Fix:** 10 s, with a heartbeat every 3 s.
+- **Result:** p95 5-7 s. The logs show the other pod taking over about 10 s after the crash.
+- **Be honest:** the 42 s run was at 80 req/s and the 5-7 s run at 200 req/s, one run each. The timeout explains the size of the gap; it is not a controlled comparison.
+- **Trade-off:** a pod frozen for more than 10 s is treated as dead. Safe, because processing an event twice changes nothing.
+- **Lesson:** "no errors" is not "no problem". Look at the slow tail too.
+
+### 12. The new pod had almost nothing to do
+- **Symptom:** after scaling from 1 to 2 copies, the new one got 10% of the bookings in one run.
+- **Cause:** Kubernetes balances *connections*, not requests, and the gateway kept its old connections open.
+- **Fix:** the gateway renews connections every 10 s. The new pod then got 37% and 47%.
+- **Be honest:** without the fix another run gave 47%, by luck. Two runs each show it is unreliable, not an exact number.
+- **My wrong turn:** I first compared the pods' totals (66 against 2,011). Most seats had been sold before the second pod existed, so that proved nothing.
+
+### 13. Autoscaling is too slow for a ticket sale
+- **Finding:** from the first request to a second copy being ready took 53 s. By then most seats were gone.
+- **Side effect:** while the new JVM was starting, Redis calls from the gateway's rate limiter timed out (22 in one second, limit 200 ms). It lets requests through
+  when Redis does not answer, so no user saw an error, but nobody was rate-limited in that moment. Probably the new JVM took the CPU; not proven.
+- **Lesson:** CPU autoscaling suits load that grows over minutes. For a known start time, scale up before it.
+
+### 14. The cluster collapsed on the laptop
+- **Symptom:** at only 80 req/s most requests timed out, and Docker stopped answering. The same machine had handled 450+ req/s without Kubernetes.
+- **Finding the cause:** measured instead of guessing. macOS was moving about 160 MB/s to and from swap. The Mac had been on for 84 days.
+- **What made it worse:** updating all four services at once started eight JVMs, and my own demo script ran `kubectl` every second.
+- **Fix:** restart, smaller heaps, cheaper health checks, and only booking-service updates "new before old".
+- **Result:** 200 req/s, 0 errors, p95 47 ms, even with a pod killed halfway.
+- **Lesson:** zero-downtime updates need spare memory. Plan capacity for the update, not only for normal running.
 
 ---
 
