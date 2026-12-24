@@ -47,7 +47,7 @@ across the gateway, booking, Kafka, and payment.
 |---|---|---|---|
 | api-gateway | nothing | Single entry point, routing, per-user rate limiting on `POST /api/bookings` (Redis token bucket, 429 when exceeded) | ✅ |
 | catalog-service | `catalog` schema | Events, venues, sections, seats, shows, prices; publishes ShowScheduled | ✅ (caching later) |
-| booking-service | `booking` schema | Seat inventory per show, holds with TTL (ADR 0004), idempotent booking API, confirm/cancel, expiry sweeper, Redis seat-map cache (ADR 0006) | ✅ |
+| booking-service | `booking` schema | Seat inventory per show, holds with TTL (ADR 0004), idempotent booking API, confirm/cancel, expiry sweeper, two-level seat-map cache: in-memory then Redis (ADR 0006, 0009), optional Redis-Lua claim gate (ADR 0008) | ✅ |
 | payment-service | `payment` schema | Mock payment gateway (configurable latency/failure rate), idempotent by bookingId, refunds on BookingCancelled (ADR 0007) | ✅ |
 | libs/event-contracts | — | `EventEnvelope`, topic/event-type constants, versioned payload records | ✅ |
 | libs/messaging | outbox + processed_event tables (in each using service's schema) | Transactional outbox writer + relay, idempotent-consumer helper, Kafka error handler; Spring Boot auto-configuration, ships its own Liquibase changelog | ✅ |
@@ -126,8 +126,10 @@ stateDiagram-v2
     BOOKED --> [*]
 ```
 
-The concurrency strategy for `AVAILABLE → HELD` (DB conditional update vs. row lock vs.
-Redis lock) gets its own ADR in Phase 1, and the load test will compare them.
+`AVAILABLE → HELD` is a conditional UPDATE in Postgres (ADR 0004). With
+`bms.booking.hold-strategy=redis-lua`, a Redis script first turns away users whose seats are already
+claimed, so they never reach Postgres (ADR 0008). Postgres decides in both cases.
+Comparison: [`load-test-results.md`](load-test-results.md).
 
 ## 7. Data ownership
 

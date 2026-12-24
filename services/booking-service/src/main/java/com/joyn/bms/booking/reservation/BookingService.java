@@ -1,6 +1,7 @@
 package com.joyn.bms.booking.reservation;
 
 import com.joyn.bms.booking.common.BookingProperties;
+import com.joyn.bms.booking.inventory.SeatClaimGate;
 import com.joyn.bms.booking.inventory.SeatInventory;
 import com.joyn.bms.booking.inventory.SeatInventory.HeldSeat;
 import com.joyn.bms.contracts.EventTypes;
@@ -33,14 +34,16 @@ public class BookingService {
 
     private final BookingRepository bookings;
     private final SeatInventory seats;
+    private final SeatClaimGate gate;
     private final OutboxWriter outbox;
     private final TransactionTemplate tx;
     private final BookingProperties props;
 
-    BookingService(BookingRepository bookings, SeatInventory seats, OutboxWriter outbox,
+    BookingService(BookingRepository bookings, SeatInventory seats, SeatClaimGate gate, OutboxWriter outbox,
                    TransactionTemplate tx, BookingProperties props) {
         this.bookings = bookings;
         this.seats = seats;
+        this.gate = gate;
         this.outbox = outbox;
         this.tx = tx;
         this.props = props;
@@ -53,6 +56,12 @@ public class BookingService {
         if (existing.isPresent()) {
             return new HoldResult(existing.get(), false);
         }
+        String owner = Booking.claimOwner(userId, idempotencyKey);
+        List<Long> claimedByOthers = gate.tryClaim(showId, owner, seatIds, props.holdTtl());
+        if (!claimedByOthers.isEmpty()) {
+            // The point of the gate: a loser costs no transaction and no row lock.
+            throw new SeatsUnavailableException(claimedByOthers.stream().sorted().toList());
+        }
         try {
             return new HoldResult(tx.execute(status -> createInTransaction(userId, idempotencyKey, showId, seatIds)), true);
         } catch (HoldConflict | DuplicateKeyException e) {
@@ -62,11 +71,18 @@ public class BookingService {
             // looking the key up again finds its booking and we replay that response.
             Optional<Booking> winner = bookings.findByIdempotencyKey(userId, idempotencyKey);
             if (winner.isPresent()) {
-                return new HoldResult(winner.get(), false);
+                return new HoldResult(winner.get(), false); // the claim is the winner's too: keep it
             }
+            gate.release(showId, owner, seatIds);
             if (e instanceof HoldConflict) {
                 // Asked after the rollback, on purpose: a plain read, no locks held.
                 throw new SeatsUnavailableException(seats.unavailableAmong(showId, seatIds).stream().sorted().toList());
+            }
+            throw e;
+        } catch (RuntimeException e) {
+            // Do not leave seats blocked until the TTL for a booking that was never made.
+            if (bookings.findByIdempotencyKey(userId, idempotencyKey).isEmpty()) {
+                gate.release(showId, owner, seatIds);
             }
             throw e;
         }
@@ -90,7 +106,7 @@ public class BookingService {
                 new BookingRequestedV1(bookingId, showId, userId, seatIds, amount, holdExpiresAt.toInstant()));
 
         return new Booking(bookingId, showId, userId, BookingStatus.PENDING, amount,
-                holdExpiresAt.toInstant(), null, seatIds);
+                holdExpiresAt.toInstant(), null, idempotencyKey, seatIds);
     }
 
     /** Only the owner may see a booking; anyone else gets the same "not found" as for an unknown id. */

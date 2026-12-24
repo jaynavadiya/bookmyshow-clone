@@ -34,3 +34,6 @@ only advisory: every hold is validated against Postgres (ADR 0004), so a stale "
 just yields a 409.
 
 **Consequence:** users can see a seat as available for up to 2 s after it was taken.
+
+**Update (ADR 0009):** load tests showed Redis alone was not enough. An in-memory cache (1 s) now sits in
+front of it; staleness is up to ~3 s.

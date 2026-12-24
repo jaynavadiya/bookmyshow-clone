@@ -1,5 +1,6 @@
 package com.joyn.bms.booking.reservation;
 
+import com.joyn.bms.booking.inventory.SeatClaimGate;
 import com.joyn.bms.booking.inventory.SeatInventory;
 import com.joyn.bms.contracts.EventTypes;
 import com.joyn.bms.contracts.Topics;
@@ -10,6 +11,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -29,12 +32,15 @@ public class BookingLifecycle {
 
     private final BookingRepository bookings;
     private final SeatInventory seats;
+    private final SeatClaimGate gate;
     private final OutboxWriter outbox;
     private final TransactionTemplate tx;
 
-    BookingLifecycle(BookingRepository bookings, SeatInventory seats, OutboxWriter outbox, TransactionTemplate tx) {
+    BookingLifecycle(BookingRepository bookings, SeatInventory seats, SeatClaimGate gate, OutboxWriter outbox,
+                     TransactionTemplate tx) {
         this.bookings = bookings;
         this.seats = seats;
+        this.gate = gate;
         this.outbox = outbox;
         this.tx = tx;
     }
@@ -70,6 +76,7 @@ public class BookingLifecycle {
         }
         bookings.markConfirmed(bookingId);
         seats.confirm(b.showId(), bookingId);
+        // The seat claim is left to expire: Postgres says BOOKED and rejects from now on.
         outbox.write(Topics.BOOKING_BOOKING_EVENTS, EventTypes.BOOKING_CONFIRMED, 1, bookingId.toString(),
                 new BookingConfirmedV1(bookingId, b.showId(), b.seatIds()));
         return ConfirmOutcome.CONFIRMED;
@@ -115,6 +122,21 @@ public class BookingLifecycle {
         List<Long> seatIds = b.seatIds();
         outbox.write(Topics.BOOKING_BOOKING_EVENTS, EventTypes.BOOKING_CANCELLED, 1, bookingId.toString(),
                 new BookingCancelledV1(bookingId, b.showId(), seatIds, reason));
+        releaseClaimAfterCommit(b);
         return CancelOutcome.CANCELLED;
+    }
+
+    /**
+     * After commit, not now: we may be inside the caller's transaction, and until it commits the seats
+     * are still HELD in Postgres (a newcomer would pass the gate only to lose there). On rollback the
+     * booking is still PENDING and must keep its claim.
+     */
+    private void releaseClaimAfterCommit(Booking b) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                gate.release(b.showId(), Booking.claimOwner(b.userId(), b.idempotencyKey()), b.seatIds());
+            }
+        });
     }
 }

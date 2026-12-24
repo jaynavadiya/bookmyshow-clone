@@ -88,6 +88,7 @@ docker exec -it bms-postgres-1 psql -U catalog_svc -d bms     # DB shell as a se
 docker exec bms-kafka-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
 curl localhost:8080/api/catalog/ping              # smoke test through the gateway
 ./scripts/demo-flow.sh                            # end-to-end: show → hold → payment → confirmed (needs all 4 services)
+load-tests/stack.sh start && RATE=300 load-tests/run.sh flash-sale   # load test + invariant check (load-tests/README.md)
 BMS_PAYMENT_FAILURE_RATE=1.0 ./gradlew :services:payment-service:bootRun   # force payment failures
 ```
 

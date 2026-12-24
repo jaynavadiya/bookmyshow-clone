@@ -26,9 +26,9 @@ class BookingEventsListener {
         this.payments = payments;
     }
 
-    // concurrency = partitions (6): one consumer thread per partition. Each charge blocks its thread for
-    // the simulated gateway latency, so with fewer threads throughput would be capped at ~1/latency.
-    @KafkaListener(topics = Topics.BOOKING_BOOKING_EVENTS, concurrency = "6")
+    // Threads beyond the topic's partition count (24) would sit idle. Each charge blocks its thread for the simulated gateway latency
+    // (~100 ms), so throughput is capped at threads / latency: load tests measured 52/s with 6 threads.
+    @KafkaListener(topics = Topics.BOOKING_BOOKING_EVENTS, concurrency = "${bms.payment.consumer-threads}")
     void onMessage(String message) {
         EventEnvelope envelope = envelopes.parse(message);
         if (envelope.version() != 1) {

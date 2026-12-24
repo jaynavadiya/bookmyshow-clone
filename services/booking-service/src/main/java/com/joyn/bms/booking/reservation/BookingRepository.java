@@ -16,7 +16,7 @@ import org.springframework.stereotype.Repository;
 class BookingRepository {
 
     private static final String SELECT = """
-            SELECT b.id, b.show_id, b.user_id, b.status, b.amount, b.hold_expires_at, b.cancel_reason,
+            SELECT b.id, b.show_id, b.user_id, b.status, b.amount, b.hold_expires_at, b.cancel_reason, b.idempotency_key,
                    (SELECT array_agg(seat_id ORDER BY seat_id) FROM booking_seat WHERE booking_id = b.id) AS seat_ids
             FROM booking b
             """;
@@ -83,6 +83,7 @@ class BookingRepository {
                 rs.getBigDecimal("amount"),
                 rs.getObject("hold_expires_at", OffsetDateTime.class).toInstant(),
                 rs.getString("cancel_reason"),
+                rs.getString("idempotency_key"),
                 Arrays.asList(seatIds));
     }
 }
