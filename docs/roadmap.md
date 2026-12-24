@@ -34,12 +34,14 @@
 - ✅ Redis-Lua claim gate built and compared with Postgres only (ADR 0008); optional, off by default
 - ⚠️ Open: one unreproduced startup hang (virtual threads + packed jar); mitigated by running extracted jars
 
-## Phase 3 — Observability ⏭️
-- Elasticsearch + Kibana + Filebeat in compose
-- Trace propagation across HTTP and Kafka; traceId in every log line
-- Kibana saved searches/dashboard for a booking's journey and error rates
+## Phase 3 — Observability ✅
+- ✅ One `traceId` across HTTP, the outbox and Kafka, tested per hop; returned to the client as `X-Trace-Id` (ADR 0010)
+- ✅ Searchable logs: every booking and payment state change has a `bookingId`; one request line at the gateway
+- ✅ Elasticsearch + Kibana + Filebeat as an opt-in Compose profile
+- ✅ Measured the cost under load and removed most of it (`load-test-results.md`)
+- ✅ Kibana: "Booking journey" and "Errors and warnings" searches, "BMS overview" dashboard
 
-## Phase 4 — Kubernetes 📋
+## Phase 4 — Kubernetes ⏭️
 - kind cluster; manifests per service (OpenShift-compatible); infra in-cluster
 - Probes, resource limits, ConfigMaps/Secrets, HPA demo
 - Images use the extracted jar layout; warm up before readiness (startup hang, `load-test-results.md`)
@@ -51,6 +53,7 @@
 
 ## Phase 6+ — Extensions (backlog) 📋
 - Gzip the cached seat map; batch claim releases in the expiry sweeper
+- Trace timeline (Jaeger) and metrics (Prometheus/Grafana)
 - DLT replay tooling; outbox cleanup job
 - Idempotency: reject same key with different body (422)
 - Virtual waiting room / queue for on-sale spikes

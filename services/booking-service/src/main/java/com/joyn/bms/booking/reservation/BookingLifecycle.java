@@ -10,6 +10,8 @@ import com.joyn.bms.messaging.OutboxWriter;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -29,6 +31,8 @@ public class BookingLifecycle {
 
     static final String HOLD_EXPIRED = "HOLD_EXPIRED";
     static final String SEATS_LOST = "SEATS_LOST";
+
+    private static final Logger log = LoggerFactory.getLogger(BookingLifecycle.class);
 
     private final BookingRepository bookings;
     private final SeatInventory seats;
@@ -79,6 +83,8 @@ public class BookingLifecycle {
         // The seat claim is left to expire: Postgres says BOOKED and rejects from now on.
         outbox.write(Topics.BOOKING_BOOKING_EVENTS, EventTypes.BOOKING_CONFIRMED, 1, bookingId.toString(),
                 new BookingConfirmedV1(bookingId, b.showId(), b.seatIds()));
+        afterCommit(() -> log.atInfo().addKeyValue("bookingId", bookingId).addKeyValue("showId", b.showId())
+                .addKeyValue("userId", b.userId()).log("Booking confirmed"));
         return ConfirmOutcome.CONFIRMED;
     }
 
@@ -122,20 +128,23 @@ public class BookingLifecycle {
         List<Long> seatIds = b.seatIds();
         outbox.write(Topics.BOOKING_BOOKING_EVENTS, EventTypes.BOOKING_CANCELLED, 1, bookingId.toString(),
                 new BookingCancelledV1(bookingId, b.showId(), seatIds, reason));
-        releaseClaimAfterCommit(b);
+        // The claim is released after the commit, not now: until then the seats are still HELD in Postgres
+        // (a newcomer would pass the gate only to lose there). On rollback the booking is still PENDING
+        // and must keep its claim.
+        afterCommit(() -> {
+            log.atInfo().addKeyValue("bookingId", bookingId).addKeyValue("showId", b.showId())
+                    .addKeyValue("userId", b.userId()).addKeyValue("reason", reason).log("Booking cancelled");
+            gate.release(b.showId(), Booking.claimOwner(b.userId(), b.idempotencyKey()), b.seatIds());
+        });
         return CancelOutcome.CANCELLED;
     }
 
-    /**
-     * After commit, not now: we may be inside the caller's transaction, and until it commits the seats
-     * are still HELD in Postgres (a newcomer would pass the gate only to lose there). On rollback the
-     * booking is still PENDING and must keep its claim.
-     */
-    private void releaseClaimAfterCommit(Booking b) {
+    /** We may be inside the caller's transaction, so this waits for whichever commit makes the change real. */
+    private static void afterCommit(Runnable action) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                gate.release(b.showId(), Booking.claimOwner(b.userId(), b.idempotencyKey()), b.seatIds());
+                action.run();
             }
         });
     }

@@ -1,0 +1,55 @@
+# Ships the host-run services' JSON logs (ECS, one object per line) to Elasticsearch.
+filebeat.inputs:
+  - type: filestream
+    id: bms-services
+    paths:
+      - /logs/api-gateway.log
+      - /logs/*-service.log
+    # Logs are truncated and rewritten under the same name on every service restart. Identify a
+    # file by its first bytes (timestamp + pid, so unique per run), not by name/inode, so a new
+    # run is read from offset 0 instead of resuming at the old offset.
+    file_identity.fingerprint:
+      growing: false          # wait for the full 256 bytes; no prefix matching against older runs
+    prospector.scanner:
+      check_interval: 2s      # notice a truncated file quickly
+      fingerprint.enabled: true
+      fingerprint.length: 256 # default 1024 would ignore a freshly started, still-small log
+    parsers:
+      - ndjson:
+          target: ""
+          overwrite_keys: true # the application's @timestamp and message win
+          ignore_decoding_error: true # JVM warnings etc. are expected; they are dropped below
+
+processors:
+  # Keep only real application events: a line that is not (complete) JSON has no service.name.
+  # (include_lines cannot do this: it runs after the parser, on the extracted message.)
+  - drop_event:
+      when:
+        not:
+          has_fields: ["service.name"]
+  # If a restart rewrites a file past the old read offset before Filebeat notices, those lines are
+  # read twice (old and new file identity). A content-derived _id makes the second copy a no-op.
+  - fingerprint:
+      fields: ["@timestamp", "log.offset", "process.pid", "service.name", "message"]
+      target_field: "@metadata._id"
+      ignore_missing: true
+  - drop_fields:
+      fields: ["agent", "host", "input", "ecs", "log.file", "log.offset"]
+      ignore_missing: true
+
+# The index template is ours (index-template.json, installed by setup.sh before we start).
+setup.template.enabled: false
+setup.ilm.enabled: false
+
+output.elasticsearch:
+  hosts: ["http://elasticsearch:9200"]
+  index: "bms-logs-%{+yyyy.MM.dd}"
+
+queue.mem:                    # smaller buffer than the default; local volume is low
+  events: 1024
+  flush.min_events: 512       # must not exceed events (default 1600 would)
+  flush.timeout: 1s           # logs show up in Kibana within seconds (default 10s)
+logging.level: warning
+
+http.enabled: true            # only for the container healthcheck; port is not published
+http.host: localhost

@@ -95,3 +95,24 @@ loader is used and that lock does not exist. This is also the layout Spring Boot
 **Not proven:** 14 cold starts into a spike with the packed jar and 14 with the extracted one all survived, so we
 could not reproduce the hang and cannot show the fix prevents it.
 **For Phase 4:** build images from the extracted layout, and warm the service up before readiness turns green.
+
+## Tracing and logging cost
+
+Phase 3 added tracing, a log line per gateway request and per booking step. The first version was clearly slower: at 800 req/s
+offered it served 505 and 452 req/s, against 754 and 631 for the build before it.
+
+The Mac was swapping (~7.5 GB), so latency was too noisy to find the cause. We measured **CPU time per request** instead, at 400 req/s,
+which is below saturation. Averages, in CPU ms per request:
+
+| Build | gateway | booking | payment |
+|---|---|---|---|
+| Before Phase 3 (5 runs) | 1.27 | 1.89 | 0.93 |
+| First version (3 runs) | 2.00 | 2.53 | 1.18 |
+| Final configuration (2 runs) | 1.45 | 2.03 | 1.09 |
+
+- **Main cause:** `spring.reactor.context-propagation: auto` restores the trace on every reactive step in the gateway, only so that
+  one log line could read it. The filter now reads it from the request (`RequestLogFilter`).
+- Also off: baggage and B3 headers, which we do not use. Their separate effect was too small to prove.
+- **Remaining cost:** roughly 10-15% more CPU per request. Noise between identical runs was up to about 20%, so treat it as an estimate.
+- **Back at 800 req/s** (new, before, before, new): 612, 450, 538, 445 req/s served. No measurable difference.
+- Invariants held in every run. These absolute numbers are lower than those above because the machine was swapping more.

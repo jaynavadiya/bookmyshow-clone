@@ -5,4 +5,5 @@ dependencies {
     api("org.springframework.boot:spring-boot-starter-jdbc")
     api("org.springframework.boot:spring-boot-starter-kafka")
     api("org.springframework.boot:spring-boot-starter-jackson")
+    api("io.micrometer:micrometer-tracing")
 }

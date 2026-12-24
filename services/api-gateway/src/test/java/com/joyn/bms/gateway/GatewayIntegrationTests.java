@@ -5,13 +5,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webtestclient.autoconfigure.AutoConfigureWebTestClient;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
@@ -23,9 +28,11 @@ import org.testcontainers.containers.GenericContainer;
 /** Real Redis behind the real gateway; booking-service is replaced by a tiny stub that always answers 200. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureWebTestClient
-@Import(RateLimitIntegrationTests.Infrastructure.class)
-class RateLimitIntegrationTests {
+@Import(GatewayIntegrationTests.Infrastructure.class)
+@ExtendWith(OutputCaptureExtension.class)
+class GatewayIntegrationTests {
 
+    private static final Map<String, String> TRACEPARENTS = new ConcurrentHashMap<>(); // received by the stub, by path
     private static final HttpServer STUB = startStub();
 
     @TestConfiguration(proxyBeanMethods = false)
@@ -40,6 +47,7 @@ class RateLimitIntegrationTests {
     @DynamicPropertySource
     static void routeToStub(DynamicPropertyRegistry registry) {
         registry.add("BOOKING_SERVICE_URL", () -> "http://localhost:" + STUB.getAddress().getPort());
+        registry.add("CATALOG_SERVICE_URL", () -> "http://localhost:1");
     }
 
     @Autowired WebTestClient client;
@@ -68,6 +76,27 @@ class RateLimitIntegrationTests {
         }
     }
 
+    @Test
+    void oneTraceIdReachesTheServiceTheClientAndTheLog(CapturedOutput output) {
+        var response = client.get().uri("/api/bookings/traced").exchange().expectStatus().isOk().returnResult(Void.class);
+
+        String traceId = response.getResponseHeaders().getFirst("X-Trace-Id");
+        assertThat(traceId).matches("[0-9a-f]{32}");
+        assertThat(TRACEPARENTS.get("/api/bookings/traced")).startsWith("00-" + traceId + "-");
+        assertThat(output.getOut().lines().filter(l -> l.contains("Request handled") && l.contains("/api/bookings/traced")))
+                .singleElement().asString().contains("\"traceId\":\"" + traceId + "\"", "\"httpStatus\":200");
+    }
+
+    @Test
+    void failuresInsideTheGatewayAreLoggedWithTheirFinalStatus(CapturedOutput output) {
+        // Nothing listens on the catalog port, so the gateway itself has to produce the error.
+        client.get().uri("/api/catalog/unreachable").exchange().expectStatus().is5xxServerError()
+                .expectHeader().exists("X-Trace-Id");
+
+        assertThat(output.getOut().lines().filter(l -> l.contains("Request handled") && l.contains("/api/catalog/unreachable")))
+                .singleElement().asString().containsPattern("\"httpStatus\":5\\d\\d").contains("\"traceId\"");
+    }
+
     private int post(String user) {
         return client.post().uri("/api/bookings").header("X-User-Id", user).exchange()
                 .returnResult(Void.class).getStatus().value();
@@ -77,6 +106,10 @@ class RateLimitIntegrationTests {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
             server.createContext("/", exchange -> {
+                String traceparent = exchange.getRequestHeaders().getFirst("traceparent");
+                if (traceparent != null) {
+                    TRACEPARENTS.put(exchange.getRequestURI().getPath(), traceparent);
+                }
                 exchange.sendResponseHeaders(200, -1);
                 exchange.close();
             });

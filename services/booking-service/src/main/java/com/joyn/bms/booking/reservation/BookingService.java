@@ -14,6 +14,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -31,6 +33,8 @@ public class BookingService {
             super(null, null, false, false); // no stack trace: this is expected control flow under contention
         }
     }
+
+    private static final Logger log = LoggerFactory.getLogger(BookingService.class);
 
     private final BookingRepository bookings;
     private final SeatInventory seats;
@@ -63,7 +67,11 @@ public class BookingService {
             throw new SeatsUnavailableException(claimedByOthers.stream().sorted().toList());
         }
         try {
-            return new HoldResult(tx.execute(status -> createInTransaction(userId, idempotencyKey, showId, seatIds)), true);
+            Booking booking = tx.execute(status -> createInTransaction(userId, idempotencyKey, showId, seatIds));
+            // Logged after the commit, so the line is never about a booking that was rolled back.
+            log.atInfo().addKeyValue("bookingId", booking.id()).addKeyValue("showId", showId)
+                    .addKeyValue("userId", userId).log("Booking held");
+            return new HoldResult(booking, true);
         } catch (HoldConflict | DuplicateKeyException e) {
             // Two concurrent requests with the same key: the loser either hits the UNIQUE
             // (user_id, idempotency_key) constraint, or blocks on the seats the winner holds and

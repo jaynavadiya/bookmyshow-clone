@@ -21,3 +21,7 @@ CREATE TABLE processed_event (
     event_id     uuid        PRIMARY KEY,
     processed_at timestamptz NOT NULL DEFAULT now()
 );
+
+--changeset bms-messaging:003-outbox-trace-context
+-- W3C traceparent of the request or event that caused this row. NULL when there was no trace.
+ALTER TABLE outbox_event ADD COLUMN traceparent text;
